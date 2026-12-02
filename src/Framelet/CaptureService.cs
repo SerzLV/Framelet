@@ -15,7 +15,9 @@ internal enum CaptureMode
     Window,
     Delayed,
     Scrolling,
-    QuickClipboard
+    QuickClipboard,
+    Text,
+    Repeat
 }
 
 internal sealed record ScreenSnapshot(Drawing.Rectangle Bounds, BitmapSource Image);
@@ -190,6 +192,24 @@ internal static partial class Native
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetShellWindow();
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct LastInput
+    {
+        internal uint Size;
+        internal uint Time;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetLastInputInfo(ref LastInput input);
+
+    internal static TimeSpan IdleTime()
+    {
+        var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
+        // The counter wraps after 49 days, and unsigned subtraction stays correct.
+        return GetLastInputInfo(ref input) ? TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - input.Time)) : TimeSpan.Zero;
+    }
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

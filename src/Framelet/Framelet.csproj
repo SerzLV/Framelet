@@ -31,5 +31,6 @@
   <ItemGroup>
     <PackageReference Include="libphonenumber-csharp" Version="9.0.43" />
     <PackageReference Include="Tesseract" Version="5.2.0" />
+    <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>
 </Project>

@@ -35,6 +35,8 @@ The demo uses a fictional invoice. Framelet recognizes the invoice number, total
 | --- | --- |
 | Copy a region | Press `Print Screen`, select an area, and press `Enter` or `Ctrl+C`. |
 | Open a new capture in the editor | Press `Ctrl+Shift+1` and select the area. |
+| Copy text from the screen | Press `Ctrl+Shift+6` and drag over the text. |
+| Annotate without opening the editor | Press `Print Screen`, select an area, and use the toolbar next to it. |
 | Copy text from an image | In the editor, press `Ctrl+E`, select words on the image, and press `Ctrl+C`. |
 | Reopen your latest capture | Press `Ctrl+Shift+5`. |
 
@@ -54,17 +56,19 @@ Press `Ctrl+Shift+4`, select the page area, and start **Auto-scroll**. Framelet 
 
 ### Find an old screenshot by what it says
 
-Type a phrase you remember into history search, such as `Design review`. Framelet searches filenames and recognized text. Open a result to continue editing, or select several to recycle in one action.
+Type a phrase you remember into history search, such as `Design review`. Framelet searches filenames and recognized text for every word, in any order, and shows the matching part of the text on the card. Put a phrase in quotes to keep its order. Similar Latin and Cyrillic letters and accents do not matter. **Filters** narrow the list by date or by amounts, IBANs, and emails on the screenshot. Open a result to continue editing, or select several to recycle in one action.
 
 ## Features
 
 | Feature | What you can do |
 | --- | --- |
-| **Screen capture** | Capture a region, the monitor under the pointer, or the active window. Use delayed capture or stitch together a long page with automatic or manual scrolling. |
-| **Editor** | Add curved arrows, lines, circles, rectangles, text, and numbered markers. Select existing annotations to move them or change their color and thickness. Crop, zoom with the mouse wheel, and pan with the Hand tool. |
+| **Screen capture** | Capture a region, the monitor under the pointer, or the active window. A region can span monitors. Click a highlighted window to select it, drag the frame to move it, or drag a corner to resize it. Repeat the last region with one shortcut, use delayed capture, or stitch together a long page with automatic or manual scrolling. |
+| **Capture toolbar** | After a `Print Screen` selection, annotate in place, copy text or a table, hide fields, save, or pin the screenshot over the spot where you took it. Choosing a drawing tool locks the frame. |
+| **Editor** | Add curved arrows, lines, circles, rectangles, text, and numbered markers. Select existing annotations to move them or change their color and thickness. Crop, zoom with the mouse wheel, and pan with the Hand tool. Open PNG, JPEG, BMP, GIF, TIFF, or WebP files, or drop one onto the window. |
 | **Text recognition** | Select and copy words directly from the screenshot. Auto OCR uses English, Latvian, and Russian by default. Choose a language in the editor or install more and customize Auto under **Settings → OCR**. Installed languages work offline. |
-| **Detected fields** | Locate and copy recognized contact details, names, IBANs, and amounts. Use **Hide fields** to choose which categories to cover before exporting. |
-| **Screenshot history** | Search by name or recognized text, rename or copy an entry, and recycle groups of screenshots. Reopen saved screenshots with editable annotations and up to ten undo steps. |
+| **Tables** | Copy a table from a screenshot as cells for Excel. |
+| **Detected fields** | Locate and copy recognized contact details, names, IBANs, amounts, and QR codes. Use **Hide fields** to choose which categories to cover before exporting. |
+| **Screenshot history** | Search by name or recognized text, rename or copy an entry, recycle groups of screenshots, or export their fields to CSV. Reopen saved screenshots with editable annotations and up to ten undo steps. |
 | **System tray** | Start Framelet with Windows, capture from the tray, and reopen the latest screenshot. Set a shortcut to show or hide Framelet. The app remembers your language, window size, and four most recent annotation colors. |
 
 The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 1.2.0 release notes](https://github.com/SerzLV/Framelet/releases/tag/v1.2.0)
@@ -92,9 +96,11 @@ Framelet uses a Windows keyboard hook to handle plain `Print Screen` while the a
 | `Ctrl + Shift + 3` | Capture the active window |
 | `Ctrl + Shift + 4` | Start scrolling capture, add a frame, or stop auto-scroll |
 | `Ctrl + Shift + 5` | Open the latest screenshot in the editor |
+| `Ctrl + Shift + 6` | Select an area, copy its text, and keep the screenshot in history |
+| `Ctrl + Shift + 7` | Capture the last region again and copy it |
 | `Ctrl + Alt + F10` | Show Framelet or hide it in the tray. Change this shortcut in Settings |
 | `Ctrl + E` | Recognize and copy text in quick capture. In the full editor, recognize text and enable selection on the image |
-| `Ctrl + V` | Open an image from the clipboard |
+| `Ctrl + V` / `Ctrl + O` | Open an image from the clipboard or from a file |
 | `Ctrl + C` / `Ctrl + S` | Copy or save the annotated screenshot. In text selection mode, `Ctrl + C` copies the selected text |
 | `Ctrl + Z` / `Ctrl + Y` | Undo or redo a change |
 
@@ -135,6 +141,18 @@ Press `Ctrl+E` in the editor. Click a detected field to copy it, hover over it t
 
 Open **Settings → OCR templates** or **OCR templates** in the editor to define a rule. Enter the labels you expect to see, one per line, and choose where to look for the value and its format. Use **Test on screenshot** after running OCR to preview matches. The IBAN template format extracts the printed value. Built-in detection checks the length and checksum for the countries it supports.
 
+### Copy a table
+
+Select just the table after `Print Screen` and click the table button on the toolbar, or open the screenshot, press `Ctrl+E`, and click **Copy table**. Paste the result into Excel. Framelet keeps empty cells and wrapped lines in place. OCR can still confuse similar characters, so check the numbers before using them.
+
+### Read a QR code
+
+QR codes appear among the detected fields after `Ctrl+E`. **Copy text** returns the code when the selected area has no other text. To see what a code contains, click **QR** on the capture toolbar or in the editor. You can also click the open button next to a detected code. The window shows the site and the full address and warns about unencrypted or misleading links. Framelet opens a link only after you choose **Yes, open**, and only `http` and `https` addresses.
+
+### Export fields to CSV
+
+Select screenshots in the history and click **Fields to CSV**. The table has a row for each screenshot, a column for each OCR template, and columns for the built-in fields that were found. Framelet reads the text that history search already recognized and scans the remaining screenshots, then opens the saved file. Press `Esc` to cancel.
+
 ## Manage screenshot history
 
 Click **Select** in the history header or use one of these gestures to start a selection.
@@ -144,6 +162,7 @@ Click **Select** in the history header or use one of these gestures to start a s
 | Mouse drag | Select every card touched by the rectangle. Keep dragging near the edge to scroll the list |
 | `Ctrl` + click | Add or remove one screenshot. Hold `Ctrl` while dragging to toggle the cards you cross |
 | `Shift` + click | Select the range from the previous selection point, including cards on other rows |
+| `Ctrl + F` | Move to the search field |
 | `Ctrl + A` | In selection mode, select all screenshots in the current results. In the search field, select the search text |
 | `Delete` | Confirm moving the selected screenshots to the Recycle Bin. **Delete selected** does the same thing |
 
@@ -153,7 +172,7 @@ Changing the search preserves selected screenshots that still match. Use **Done*
 
 Choose where to save PNGs in Settings. The default folder is `%LOCALAPPDATA%\Framelet\History`. Framelet includes screenshots from previously selected folders in its history. You can turn off automatic saving and still reopen your most recent capture until you quit.
 
-The history list has no item limit. Framelet loads thumbnails as you scroll. Clearing history keeps the saved PNGs in your folders and clears the edit history and OCR index for those entries. The Recycle Bin restores the finished PNG. History search caches recognized text locally in Framelet's application data folder.
+The history list has no item limit. Framelet loads thumbnails as you scroll. Clearing history keeps the saved PNGs in your folders and clears the edit history and OCR index for those entries. The Recycle Bin restores the finished PNG. History search caches recognized text locally in Framelet's application data folder. Framelet can recognize new screenshots while you are away from the computer. Turn this off with **Recognize text for search in the background** in Settings.
 
 Framelet checks for orphaned edit journals when it loads the history.
 
@@ -185,7 +204,7 @@ The [WPF app and its resources](src/Framelet) are in `src/Framelet`. Open `Frame
 
 Framelet is written in C# and WPF. `CaptureService` handles screen capture, `ScrollStitcher` joins scrolling frames, and `OcrService` recognizes text. `HistoryStore` saves screenshots, preferences, and edit history.
 
-OCR uses [Tesseract](https://github.com/charlesw/tesseract) and [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0) models under the [Apache 2.0 license](src/Framelet/Assets/Ocr/LICENSE). Framelet parses phone numbers with [libphonenumber-csharp](https://www.nuget.org/packages/libphonenumber-csharp/9.0.43) using the Windows region setting.
+OCR uses [Tesseract](https://github.com/charlesw/tesseract) and [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0) models under the [Apache 2.0 license](src/Framelet/Assets/Ocr/LICENSE). Framelet parses phone numbers with [libphonenumber-csharp](https://www.nuget.org/packages/libphonenumber-csharp/9.0.43) using the Windows region setting. [ZXing.Net](https://github.com/micjahn/ZXing.Net) reads QR codes.
 
 ## License
 

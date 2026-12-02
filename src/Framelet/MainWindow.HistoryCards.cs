@@ -11,9 +11,10 @@ namespace Framelet;
 
 internal enum HistoryCardSelection { Inactive, Unselected, Selected }
 
-internal sealed class HistoryCard(HistoryItem item, HistoryCardSelection selection) : INotifyPropertyChanged
+internal sealed class HistoryCard(HistoryItem item, HistoryCardSelection selection, SearchSnippet? snippet = null) : INotifyPropertyChanged
 {
     private HistoryCardSelection _selection = selection;
+    private SearchSnippet? _snippet = snippet;
     public HistoryItem Item { get; } = item;
     public HistoryCardSelection Selection
     {
@@ -24,6 +25,18 @@ internal sealed class HistoryCard(HistoryItem item, HistoryCardSelection selecti
                 return;
             _selection = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selection)));
+        }
+    }
+
+    public SearchSnippet? Snippet
+    {
+        get => _snippet;
+        internal set
+        {
+            if (_snippet == value)
+                return;
+            _snippet = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Snippet)));
         }
     }
 
@@ -102,7 +115,7 @@ public partial class MainWindow
             _historyCards.Add(CreateHistoryCard(_filteredHistory[index]));
     }
 
-    private HistoryCard CreateHistoryCard(HistoryItem item) => new(item, GetHistoryCardSelection(item));
+    private HistoryCard CreateHistoryCard(HistoryItem item) => new(item, GetHistoryCardSelection(item), HistorySnippet(item));
 
     private async void HistoryThumbnail_Loaded(object sender, RoutedEventArgs e)
     {

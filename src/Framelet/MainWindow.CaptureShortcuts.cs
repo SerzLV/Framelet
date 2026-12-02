@@ -15,8 +15,14 @@ public partial class MainWindow
         if (_preferences.CaptureShortcuts?.GetValueOrDefault(id) is { IsUsable: true } saved)
             return saved;
         var key = id == LastCaptureShortcutId ? 0x35 : (int)Shortcuts.First(shortcut => shortcut.Id == id).Key;
-        return new TrayShortcut(KeyInterop.KeyFromVirtualKey(key), ModifierKeys.Control | ModifierKeys.Shift);
+        var gesture = new TrayShortcut(KeyInterop.KeyFromVirtualKey(key), ModifierKeys.Control | ModifierKeys.Shift);
+        // A newer action must not take a shortcut the user already assigned.
+        return id is TextShortcutId or RepeatShortcutId && IsAssigned(gesture)
+            ? gesture with { Modifiers = gesture.Modifiers | ModifierKeys.Alt } : gesture;
     }
+
+    private bool IsAssigned(TrayShortcut gesture) => _preferences.WorkspaceShortcut == gesture
+        || _preferences.CaptureShortcuts?.ContainsValue(gesture) == true;
 
     private int? CaptureActionForRegistration(int id)
     {

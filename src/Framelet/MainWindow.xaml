@@ -6,7 +6,8 @@
         Title="Framelet" Icon="Assets/Framelet.ico" Width="1024" Height="754"
         MinWidth="875" MinHeight="615" WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         Foreground="{StaticResource Text}"
-        PreviewKeyDown="OnPreviewKeyDown" StateChanged="OnStateChanged">
+        PreviewKeyDown="OnPreviewKeyDown" StateChanged="OnStateChanged"
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0" CornerRadius="10" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
@@ -37,7 +38,9 @@
             </Border>
 
             <ScrollViewer x:Name="HomeView" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          IsVisibleChanged="HistoryVisibility_Changed" ScrollChanged="HomeScroll_Changed">
+                          IsVisibleChanged="HistoryVisibility_Changed" ScrollChanged="HomeScroll_Changed" Background="Transparent"
+                          PreviewMouseLeftButtonDown="HistoryArea_MouseDown" PreviewMouseMove="HistoryArea_MouseMove"
+                          PreviewMouseLeftButtonUp="HistoryArea_MouseUp">
                 <StackPanel Margin="31,24,31,24" MaxWidth="1250">
                     <Border CornerRadius="18" BorderBrush="#34464A" BorderThickness="1">
                         <Border.Background>
@@ -75,6 +78,11 @@
                                     </Button>
                                     <Button Style="{StaticResource GhostButton}" Click="PasteImage_Click" Padding="8,5" Margin="4,0,0,0"
                                             Content="{DynamicResource Ui.PasteImage}" ToolTip="{DynamicResource Ui.PasteImageTip}"/>
+                                    <Button Style="{StaticResource GhostButton}" Click="OpenImage_Click" Padding="8,5" Margin="4,0,0,0"
+                                            Content="{DynamicResource Ui.OpenImage}" ToolTip="{DynamicResource Ui.OpenImageTip}"/>
+                                    <Button Style="{StaticResource GhostButton}" Click="Capture_Click" Tag="Text" Padding="8,5" Margin="4,0,0,0"
+                                            Content="{DynamicResource Ui.CaptureTextShort}" ToolTip="{DynamicResource Ui.CaptureTextTip}"
+                                            AutomationProperties.Name="{DynamicResource Ui.CaptureText}"/>
                                 </WrapPanel>
                             </StackPanel>
                             <Viewbox Grid.Column="1" MaxWidth="391" Height="225" HorizontalAlignment="Center"
@@ -204,6 +212,39 @@
                                         </Button>
                                     </Grid>
                                 </Border>
+                                <Button x:Name="HistoryFilterButton" DockPanel.Dock="Right" Margin="0,0,8,0" Height="34" Padding="11,4"
+                                        Click="OpenHistoryFilters_Click" AutomationProperties.Name="{DynamicResource Ui.HistoryFilters}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="HistoryFilterLabel" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBlock Text="▾" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Popup x:Name="HistoryFilters" PlacementTarget="{Binding ElementName=HistoryFilterButton}" Placement="Bottom"
+                                       VerticalOffset="5" StaysOpen="False" AllowsTransparency="True">
+                                    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1"
+                                            CornerRadius="9" Padding="13,11" MinWidth="200">
+                                        <StackPanel>
+                                            <StackPanel.Resources>
+                                                <Style TargetType="RadioButton">
+                                                    <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                                                    <Setter Property="FontSize" Value="13"/>
+                                                    <Setter Property="Margin" Value="0,0,0,6"/>
+                                                </Style>
+                                            </StackPanel.Resources>
+                                            <TextBlock Text="{DynamicResource Ui.HistoryFilterDate}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,0,6"/>
+                                            <RadioButton x:Name="HistoryAnyDate" GroupName="HistoryPeriod" IsChecked="True" Click="HistoryFilter_Click" Content="{DynamicResource Ui.HistoryAnyDate}"/>
+                                            <RadioButton x:Name="HistoryToday" GroupName="HistoryPeriod" Click="HistoryFilter_Click" Content="{DynamicResource Ui.HistoryFilterToday}"/>
+                                            <RadioButton x:Name="HistoryWeek" GroupName="HistoryPeriod" Click="HistoryFilter_Click" Content="{DynamicResource Ui.HistoryFilterWeek}"/>
+                                            <RadioButton x:Name="HistoryMonth" GroupName="HistoryPeriod" Click="HistoryFilter_Click" Content="{DynamicResource Ui.HistoryFilterMonth}"/>
+                                            <TextBlock Text="{DynamicResource Ui.HistoryFilterFields}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,6"/>
+                                            <CheckBox x:Name="HistoryHasAmount" FontSize="13" Margin="0,0,0,6" Click="HistoryFilter_Click" Content="{DynamicResource Ui.Amount}"/>
+                                            <CheckBox x:Name="HistoryHasIban" FontSize="13" Margin="0,0,0,6" Click="HistoryFilter_Click" Content="{DynamicResource Ui.Iban}"/>
+                                            <CheckBox x:Name="HistoryHasEmail" FontSize="13" Margin="0,0,0,6" Click="HistoryFilter_Click" Content="{DynamicResource Ui.Email}"/>
+                                            <Button x:Name="HistoryFilterReset" Style="{StaticResource GhostButton}" Padding="7,4" FontSize="12" HorizontalAlignment="Left"
+                                                    IsEnabled="False" Click="ResetHistoryFilters_Click" Content="{DynamicResource Ui.HistoryFilterReset}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
                                 <ToggleButton x:Name="HistorySelectionToggle" DockPanel.Dock="Right" Margin="0,0,10,0"
                                               MinWidth="84" Height="34" FontSize="12" IsEnabled="False" Click="HistorySelectionToggle_Click">
                                     <ToggleButton.Style>
@@ -237,6 +278,9 @@
                                 <Button x:Name="SelectAllHistoryButton" DockPanel.Dock="Right" Style="{StaticResource GhostButton}"
                                         Margin="0,0,6,0" Height="30" Padding="9,4" Click="SelectAllHistory_Click"
                                         Content="{DynamicResource Ui.HistorySelectAll}"/>
+                                <Button x:Name="ExportSelectedFieldsButton" DockPanel.Dock="Right" IsEnabled="False"
+                                        Margin="0,0,6,0" Height="30" Padding="9,4" Click="ExportSelectedFields_Click"
+                                        Content="{DynamicResource Ui.ExportFields}" ToolTip="{DynamicResource Ui.ExportFieldsTip}"/>
                                 <TextBlock x:Name="HistorySelectedCount" VerticalAlignment="Center" Foreground="{StaticResource Accent}"
                                            AutomationProperties.LiveSetting="Polite"/>
                             </DockPanel>
@@ -257,8 +301,7 @@
                         </StackPanel>
                     </Border>
                     <Grid x:Name="HistoryCardArea" Margin="0,8,0,0" Background="Transparent"
-                          PreviewMouseLeftButtonDown="HistoryCardArea_MouseDown" PreviewMouseMove="HistoryCardArea_MouseMove"
-                          PreviewMouseLeftButtonUp="HistoryCardArea_MouseUp" LostMouseCapture="HistoryCardArea_LostMouseCapture">
+                          LostMouseCapture="HistoryCardArea_LostMouseCapture">
                     <StackPanel x:Name="HistoryCardsPanel" SizeChanged="HistoryCardsPanel_SizeChanged">
                     <Border x:Name="HistoryBeforeCards" Height="0"/>
                     <ItemsControl x:Name="HistoryItems">
@@ -318,7 +361,29 @@
                                             </Border>
                                             <StackPanel Grid.Row="1" Margin="10,2,10,0">
                                                 <TextBlock Text="{Binding Item.DisplayName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Snippet}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                    <Run Text="{Binding Snippet.Before, Mode=OneWay}"/><Run Text="{Binding Snippet.Match, Mode=OneWay}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/><Run Text="{Binding Snippet.After, Mode=OneWay}"/>
+                                                </TextBlock>
                                                 <DockPanel Margin="0,4,0,0">
+                                                    <DockPanel.Style>
+                                                        <Style TargetType="DockPanel">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Snippet}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </DockPanel.Style>
                                                     <TextBlock Text="{Binding Item.DateLabel}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center"/>
                                                     <TextBlock Text="{Binding Item.Dimensions}" Style="{StaticResource MutedText}" FontSize="11" TextAlignment="Right" VerticalAlignment="Center"/>
                                                 </DockPanel>
@@ -378,7 +443,7 @@
                     </ItemsControl>
                     <Border x:Name="HistoryAfterCards" Height="0"/>
                     </StackPanel>
-                    <Canvas IsHitTestVisible="False" ClipToBounds="True">
+                    <Canvas IsHitTestVisible="False">
                         <Border x:Name="HistoryMarquee" Visibility="Collapsed" Background="#30D3FA85"
                                 BorderBrush="{StaticResource Accent}" BorderThickness="1" SnapsToDevicePixels="True"/>
                     </Canvas>
@@ -441,6 +506,7 @@
                             <WrapPanel Orientation="Horizontal">
                                 <StackPanel Margin="0,0,14,3">
                                     <TextBlock Text="{DynamicResource Ui.ToolsNavigation}" Style="{StaticResource ToolGroupTitle}"/>
+                                    <StackPanel Orientation="Horizontal">
                                     <StackPanel x:Name="NavigationTools" Orientation="Horizontal">
                                         <Button Style="{StaticResource EditorToolButton}" Tag="Select" Click="Tool_Click"
                                         ToolTip="{DynamicResource Ui.SelectTool}" AutomationProperties.Name="{DynamicResource Ui.SelectTool}" Width="Auto" Padding="8,6">
@@ -449,6 +515,11 @@
                                         <Button Style="{StaticResource EditorToolButton}" Tag="Hand" Click="Tool_Click"
                                         ToolTip="{DynamicResource Ui.HandTool}" AutomationProperties.Name="{DynamicResource Ui.HandTool}" Width="Auto" Padding="8,6">
                                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource HandIcon}"/><AccessText Text="{DynamicResource Ui.HandLabel}" Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                        <Button x:Name="ReadQrButton" Style="{StaticResource EditorToolButton}" Click="ReadQrCode_Click"
+                                        ToolTip="{DynamicResource Ui.QrRead}" AutomationProperties.Name="{DynamicResource Ui.QrRead}" Width="Auto" Padding="8,6">
+                                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource QrIcon}"/><TextBlock Text="QR" Margin="7,0,0,0" VerticalAlignment="Center"/></StackPanel>
                                         </Button>
                                     </StackPanel>
                                 </StackPanel>
@@ -696,6 +767,21 @@
                                             <ItemsControl x:Name="OcrContacts">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
+                                                        <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Click="OpenQrCode_Click" Margin="5,0,0,5" Padding="9,5"
+                                                                ToolTip="{DynamicResource Ui.QrRead}" AutomationProperties.Name="{DynamicResource Ui.QrRead}">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource BaseButton}">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsQrCode}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                            <Path Style="{StaticResource Icon}" Data="{StaticResource LaunchIcon}" Width="14" Height="14"/>
+                                                        </Button>
                                                         <Button Click="OcrContact_Click" MouseEnter="OcrContact_MouseEnter" MouseLeave="OcrContact_MouseLeave"
                                                                 ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Description}"
                                                                 HorizontalContentAlignment="Stretch" Margin="0,0,0,5" Padding="8,5">
@@ -719,6 +805,7 @@
                                                                 </StackPanel>
                                                             </DockPanel>
                                                         </Button>
+                                                        </DockPanel>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -728,6 +815,20 @@
                                                 <Button.Style>
                                                     <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                                         <Setter Property="Content" Value="{DynamicResource Ui.OcrCopyAll}"/>
+                                                        <Style.Triggers>
+                                                            <Trigger Property="Tag" Value="Copied">
+                                                                <Setter Property="Content" Value="{DynamicResource Ui.Copied}"/>
+                                                                <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                                                            </Trigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button x:Name="OcrCopyTable" DockPanel.Dock="Right" Click="CopyOcrTable_Click" Padding="7,4" FontSize="11"
+                                                    ToolTip="{DynamicResource Ui.OcrCopyTableTip}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                                        <Setter Property="Content" Value="{DynamicResource Ui.OcrCopyTable}"/>
                                                         <Style.Triggers>
                                                             <Trigger Property="Tag" Value="Copied">
                                                                 <Setter Property="Content" Value="{DynamicResource Ui.Copied}"/>
@@ -877,6 +978,8 @@
                         <CheckBox x:Name="HistorySetting" Content="{DynamicResource Ui.KeepHistory}" Margin="0,0,0,7" Click="Preferences_Click"/>
                         <TextBlock Text="{DynamicResource Ui.HistoryArchiveHint}" FontSize="12" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
                         <TextBlock Text="{DynamicResource Ui.HistorySourceNote}" FontSize="12" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <CheckBox x:Name="BackgroundIndexSetting" Content="{DynamicResource Ui.BackgroundIndex}" Margin="0,11,0,5" Click="Preferences_Click"/>
+                        <TextBlock Text="{DynamicResource Ui.BackgroundIndexHint}" FontSize="12" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
                         <TextBlock Text="{DynamicResource Ui.StorageFolderTitle}" FontWeight="SemiBold" Margin="0,13,0,6"/>
                         <DockPanel Margin="0,0,0,8">
                             <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.ChooseStorageFolder}"

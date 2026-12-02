@@ -13,7 +13,7 @@ internal sealed record Preferences(bool Hotkeys = true, bool KeepHistory = true,
     string? StorageFolder = null, string[]? HistoryFolders = null, TrayShortcut? WorkspaceShortcut = null,
     WorkspaceSize? WindowSize = null, PalettePreferences? Palette = null, DateTime? HistoryClearedUtc = null,
     Dictionary<int, TrayShortcut>? CaptureShortcuts = null, OcrTemplate[]? OcrTemplates = null,
-    string[]? AutomaticOcrLanguages = null);
+    string[]? AutomaticOcrLanguages = null, bool BackgroundIndex = true);
 
 internal sealed record WorkspaceSize(double Width, double Height, bool Maximized)
 {

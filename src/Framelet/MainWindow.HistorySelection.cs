@@ -59,9 +59,14 @@ public partial class MainWindow
         _historyRangeAnchor = null;
     }
 
-    private void HistoryCardArea_MouseDown(object sender, MouseButtonEventArgs e)
+    private void HistoryArea_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_busy || e.ClickCount != 1 || _filteredHistory.Count == 0)
+            return;
+
+        // Everything below the history header starts a selection, including the margins. The scroll bar does not.
+        var position = e.GetPosition(HomeView);
+        if (position.Y < HistoryViewportTop() || position.X >= HomeView.ViewportWidth)
             return;
 
         var button = HistoryButtonAt(e.OriginalSource as DependencyObject);
@@ -72,7 +77,7 @@ public partial class MainWindow
             return;
 
         var path = (button?.DataContext as HistoryCard)?.Item.FilePath;
-        _historyGesture = new HistorySelectionGesture(e.GetPosition(HistoryCardArea), e.GetPosition(HomeView), Keyboard.Modifiers, path);
+        _historyGesture = new HistorySelectionGesture(e.GetPosition(HistoryCardArea), position, Keyboard.Modifiers, path);
         e.Handled = button is null;
     }
 
@@ -87,7 +92,7 @@ public partial class MainWindow
         return null;
     }
 
-    private void HistoryCardArea_MouseMove(object sender, MouseEventArgs e)
+    private void HistoryArea_MouseMove(object sender, MouseEventArgs e)
     {
         if (_historyGesture is not { } gesture || e.LeftButton != MouseButtonState.Pressed)
             return;
@@ -112,7 +117,7 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void HistoryCardArea_MouseUp(object sender, MouseButtonEventArgs e)
+    private void HistoryArea_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (_historyGesture is not { } gesture)
             return;
@@ -142,10 +147,10 @@ public partial class MainWindow
             return;
 
         var viewportEnd = Mouse.GetPosition(HomeView);
+        viewportEnd.X = Math.Clamp(viewportEnd.X, 0, HomeView.ViewportWidth);
         viewportEnd.Y = Math.Clamp(viewportEnd.Y, HistoryViewportTop(), HomeView.ViewportHeight);
         var end = HomeView.TranslatePoint(viewportEnd, HistoryCardArea);
-        end.X = Math.Clamp(end.X, 0, HistoryCardArea.ActualWidth);
-        end.Y = Math.Clamp(end.Y, 0, HistoryCardArea.ActualHeight);
+        end.Y = Math.Max(end.Y, 0);
         var bounds = new Rect(gesture.Start, end);
         bounds.Width = Math.Max(1, bounds.Width);
         bounds.Height = Math.Max(1, bounds.Height);

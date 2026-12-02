@@ -11,9 +11,10 @@ using Drawing = System.Drawing;
 namespace Framelet;
 
 internal sealed record SelectionRequest(Drawing.Rectangle Bounds, SelectionOutput Output = SelectionOutput.Default,
-    BitmapSource? Rendered = null, EditorDocument? Document = null, string? FilePath = null);
+    BitmapSource? Rendered = null, EditorDocument? Document = null, string? FilePath = null, Uri? Link = null);
 
-internal sealed record RegionCapture(ScreenSnapshot Snapshot, SelectionOutput Output, EditorDocument? Document, string? FilePath);
+internal sealed record RegionCapture(ScreenSnapshot Snapshot, SelectionOutput Output, EditorDocument? Document, string? FilePath,
+    Uri? Link = null);
 
 internal sealed class SelectionEditingSession : IDisposable
 {
@@ -22,6 +23,8 @@ internal sealed class SelectionEditingSession : IDisposable
     private readonly SelectionToolbar _toolbar = new();
     private readonly CancellationTokenSource _cancellation = new();
     private readonly Func<string, Task> _copyText;
+    private readonly Func<IReadOnlyList<OcrTemplate>> _templates;
+    private BitmapSource? _fieldImage;
     private readonly Func<IEnumerable<SelectionSwatch>> _colors;
     private readonly Action<string> _rememberColor;
     private readonly Action<SelectionRequest> _complete;
@@ -43,7 +46,7 @@ internal sealed class SelectionEditingSession : IDisposable
     internal SelectionEditingSession(RegionSelection selection, ScreenSnapshot[] screens,
         Color ink, double stroke, bool heads, Func<IEnumerable<SelectionSwatch>> colors, Action<string> rememberColor,
         Action<double> rememberStrokeWidth,
-        Func<string, Task> copyText, Action<SelectionRequest> complete, Action cancel)
+        Func<string, Task> copyText, Func<IReadOnlyList<OcrTemplate>> templates, Action<SelectionRequest> complete, Action cancel)
     {
         _selection = selection;
         _screens = screens;
@@ -53,6 +56,7 @@ internal sealed class SelectionEditingSession : IDisposable
         _colors = colors;
         _rememberColor = rememberColor;
         _copyText = copyText;
+        _templates = templates;
         _complete = complete;
         _cancel = cancel;
         _selection.Changed += SyncSelection;
@@ -87,6 +91,7 @@ internal sealed class SelectionEditingSession : IDisposable
         _toolbar.DeleteRequested += Delete;
         _toolbar.FrameRequested += AdjustFrame;
         _toolbar.OcrRequested += Recognize;
+        _toolbar.RedactRequested += Redact;
         _toolbar.OutputRequested += Output;
         _toolbar.CancelRequested += cancel;
         _toolbar.SetColors(_colors());
@@ -118,7 +123,7 @@ internal sealed class SelectionEditingSession : IDisposable
             {
                 case Key.C: Output(SelectionOutput.Copy); break;
                 case Key.S: Output(SelectionOutput.Save); break;
-                case Key.E: Recognize(false); break;
+                case Key.E: Recognize(SelectionOcr.CopyText); break;
                 case Key.Z: Undo(); break;
                 case Key.Y: Redo(); break;
                 default: return;
@@ -159,6 +164,9 @@ internal sealed class SelectionEditingSession : IDisposable
             CloseCanvas();
         if (!_toolbar.IsVisible || _toolbarBounds != region)
         {
+            // Field positions belong to the frame they were found in.
+            if (_toolbarBounds != region)
+                _toolbar.ClearFields();
             _toolbarBounds = region;
             _toolbar.ShowAt(region);
         }
@@ -256,39 +264,94 @@ internal sealed class SelectionEditingSession : IDisposable
 
     private void Redo() { if (!_busy) Editor?.Redo(); }
 
-    private void Recognize(bool redact) => Run(async region =>
+    private void Recognize(SelectionOcr action) => Run(async region =>
     {
+        _toolbar.ClearFields();
         _toolbar.SetStatus(UiText.Get("OcrWorking"), temporary: false);
         var editor = Editor;
         var image = editor is null ? await CropAsync(region) : await editor.ExportForOcrAsync();
         if (_disposed)
             return;
+        if (action == SelectionOcr.ReadQrCode)
+        {
+            var codes = await Task.Run(() => QrCodeReader.Find(image));
+            if (_disposed)
+                return;
+            _toolbar.SetStatus(codes.Length == 0 ? UiText.Get("QrMissing") : null);
+            if (codes.Length == 0 || AskToOpen(codes) is not { } link || _disposed)
+                return;
+            // Opening the browser closes the overlay, so drawn marks go to history.
+            editor?.CancelDraft();
+            var document = editor?.HasAnnotations == true ? editor.CaptureJournal() : null;
+            var rendered = document is null ? null : await editor!.ExportAsync();
+            if (!_disposed)
+                _complete(new SelectionRequest(region, SelectionOutput.Link, rendered, document, Link: link));
+            return;
+        }
+        if (action == SelectionOcr.CopyTable)
+        {
+            var table = await OcrService.RecognizeTableAsync(image, OcrService.AutomaticMode, _cancellation.Token);
+            if (_disposed)
+                return;
+            if (table is null)
+            {
+                _toolbar.SetStatus(UiText.Get("OcrTableMissing"));
+                return;
+            }
+            await _copyText(table.ToTabSeparated());
+            if (!_disposed)
+                _toolbar.SetStatus(UiText.Format("OcrTableCopied", table.Rows.Length, table.Rows[0].Length));
+            return;
+        }
+
         var result = await OcrService.RecognizeAsync(image, OcrService.AutomaticMode, _cancellation.Token);
         if (_disposed)
             return;
-        if (string.IsNullOrWhiteSpace(result.Text))
+        if (action == SelectionOcr.CopyText)
         {
-            _toolbar.SetStatus(UiText.Get("OcrNoText"));
-            return;
-        }
-        if (!redact)
-        {
-            await _copyText(result.Text);
+            var text = result.TextOrCodes;
+            if (text.Length == 0)
+            {
+                _toolbar.SetStatus(UiText.Get("OcrNoText"));
+                return;
+            }
+            await _copyText(text);
             if (!_disposed)
                 _toolbar.SetStatus(UiText.Get("OcrTextCopied"));
             return;
         }
-        if (result.ContactRegions.Count == 0)
+
+        var groups = RedactionGroup.From(result.Contacts.Concat(OcrService.ReadTemplateFields(result.Layout, _templates())));
+        if (groups.Length == 0)
         {
-            _toolbar.SetStatus(UiText.Get("SelectionNoContacts"));
+            _toolbar.SetStatus(UiText.Get("SelectionNoFields"));
             return;
         }
-        if (await CanvasAsync(region, image) is not { } canvas)
+        _fieldImage = image;
+        _toolbar.SetStatus(null);
+        _toolbar.ShowFields(groups);
+    });
+
+    private Uri? AskToOpen(IEnumerable<RecognizedContact> codes)
+    {
+        _modal = true;
+        try
+        {
+            return QrCodeWindow.Ask(_canvas?.IsVisible == true ? _canvas : _toolbar, codes.Select(code => code.Value).ToArray(), _copyText);
+        }
+        finally { _modal = false; }
+    }
+
+    private void Redact(IReadOnlyList<RedactionGroup> groups) => Run(async region =>
+    {
+        var regions = groups.SelectMany(group => group.Regions).Distinct().ToArray();
+        if (regions.Length == 0 || await CanvasAsync(region, _fieldImage) is not { } canvas)
             return;
-        canvas.Editor.RedactContacts(result.ContactRegions);
+        _toolbar.ClearFields();
+        canvas.Editor.RedactContacts(regions);
         canvas.Editor.Tool = EditorTool.Select;
         ShowCanvas(canvas);
-        _toolbar.SetStatus($"{UiText.Get("OcrContactsHidden")} {UiText.Get("OcrRedactSourceNote")}");
+        _toolbar.SetStatus($"{UiText.Get("OcrFieldsHidden")} {UiText.Get("OcrRedactSourceNote")}");
     });
 
     private void Output(SelectionOutput output) => Run(async region =>

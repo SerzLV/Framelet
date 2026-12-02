@@ -12,7 +12,8 @@ using ShapePath = System.Windows.Shapes.Path;
 
 namespace Framelet;
 
-internal enum SelectionOutput { Default, Copy, Save, Pin, Editor }
+internal enum SelectionOutput { Default, Copy, Save, Pin, Editor, Link }
+internal enum SelectionOcr { CopyText, CopyTable, FindFields, ReadQrCode }
 internal readonly record struct SelectionSwatch(string Tag, string Label, bool Recent = false);
 
 internal sealed class SelectionToolbar : Window
@@ -29,6 +30,9 @@ internal sealed class SelectionToolbar : Window
     private readonly Button _redo;
     private readonly Button _delete;
     private readonly Button _frame;
+    private readonly WrapPanel _fieldChoices = new();
+    private readonly Button _applyFields;
+    private readonly StackPanel _fields = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(4, 6, 4, 1) };
     private readonly TextBlock _status = new() { Visibility = Visibility.Collapsed, FontSize = 11, TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(3.5) };
     private bool _syncing;
@@ -44,7 +48,8 @@ internal sealed class SelectionToolbar : Window
     internal event Action? RedoRequested;
     internal event Action? DeleteRequested;
     internal event Action? FrameRequested;
-    internal event Action<bool>? OcrRequested;
+    internal event Action<SelectionOcr>? OcrRequested;
+    internal event Action<IReadOnlyList<RedactionGroup>>? RedactRequested;
     internal event Action<SelectionOutput>? OutputRequested;
     internal event Action? CancelRequested;
 
@@ -122,9 +127,11 @@ internal sealed class SelectionToolbar : Window
         var actions = new WrapPanel { Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
         _frame = AddButton(actions, "SelectionAdjustFrame", "CropIcon", () => FrameRequested?.Invoke());
         _frame.Visibility = Visibility.Collapsed;
-        var redact = AddButton(actions, "OcrRedactContacts", "RedactIcon", () => OcrRequested?.Invoke(true));
-        redact.ToolTip = $"{UiText.Get("OcrRedactContacts")}\n{UiText.Get("OcrRedactSourceNote")}";
-        AddButton(actions, "SelectionCopyText", "OcrIcon", () => OcrRequested?.Invoke(false));
+        var redact = AddButton(actions, "OcrRedactOptions", "RedactIcon", () => OcrRequested?.Invoke(SelectionOcr.FindFields));
+        redact.ToolTip = $"{UiText.Get("OcrRedactOptions")}\n{UiText.Get("OcrRedactSourceNote")}";
+        AddButton(actions, "SelectionCopyText", "OcrIcon", () => OcrRequested?.Invoke(SelectionOcr.CopyText));
+        AddButton(actions, "OcrCopyTableTip", "TableIcon", () => OcrRequested?.Invoke(SelectionOcr.CopyTable));
+        AddButton(actions, "QrRead", "QrIcon", () => OcrRequested?.Invoke(SelectionOcr.ReadQrCode));
         AddButton(actions, "Pin", "PinIcon", () => OutputRequested?.Invoke(SelectionOutput.Pin));
         AddButton(actions, "SaveTooltip", "SaveIcon", () => OutputRequested?.Invoke(SelectionOutput.Save));
         AddButton(actions, "SelectionOpenEditor", "LaunchIcon", () => OutputRequested?.Invoke(SelectionOutput.Editor));
@@ -134,10 +141,18 @@ internal sealed class SelectionToolbar : Window
         _status.Margin = new Thickness(4, 5, 4, 0);
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
 
+        _fields.Children.Add(_fieldChoices);
+        var fieldActions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        AddButton(fieldActions, "Cancel", null, ClearFields);
+        _applyFields = AddButton(fieldActions, "OcrRedactSelected", null,
+            () => RedactRequested?.Invoke(SelectedFields().ToArray()), primary: true);
+        _fields.Children.Add(fieldActions);
+
         var content = new StackPanel();
         content.Children.Add(tools);
         content.Children.Add(_appearance);
         content.Children.Add(actions);
+        content.Children.Add(_fields);
         content.Children.Add(_status);
         Content = new Border
         {
@@ -204,6 +219,36 @@ internal sealed class SelectionToolbar : Window
         }
         finally { _syncing = false; }
     }
+
+    internal void ShowFields(IReadOnlyList<RedactionGroup> groups)
+    {
+        _fieldChoices.Children.Clear();
+        foreach (var group in groups)
+        {
+            var choice = new CheckBox
+            {
+                Tag = group, IsChecked = group.SelectedByDefault, FontSize = 12, Margin = new Thickness(0, 0, 14, 6),
+                Content = new TextBlock { Text = group.TemplateName ?? UiText.Get(group.Kind.ToString()) }
+            };
+            choice.Click += (_, _) => _applyFields.IsEnabled = SelectedFields().Any();
+            _fieldChoices.Children.Add(choice);
+        }
+        _applyFields.IsEnabled = SelectedFields().Any();
+        _fields.Visibility = Visibility.Visible;
+        Reposition();
+    }
+
+    internal void ClearFields()
+    {
+        if (_fields.Visibility != Visibility.Visible)
+            return;
+        _fieldChoices.Children.Clear();
+        _fields.Visibility = Visibility.Collapsed;
+        Reposition();
+    }
+
+    private IEnumerable<RedactionGroup> SelectedFields() => _fieldChoices.Children.OfType<CheckBox>()
+        .Where(choice => choice.IsChecked == true).Select(choice => (RedactionGroup)choice.Tag);
 
     internal void SetStatus(string? message, bool temporary = true)
     {

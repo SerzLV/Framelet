@@ -15,7 +15,8 @@ internal enum ContactKind
     Amount,
     TotalAmount,
     PersonName,
-    Template
+    Template,
+    QrCode
 }
 
 internal sealed record RecognizedContact(ContactKind Kind, string Value)
@@ -24,6 +25,7 @@ internal sealed record RecognizedContact(ContactKind Kind, string Value)
     internal string? TemplateName { get; init; }
     public string Label => TemplateName ?? UiText.Get(Kind.ToString());
     public string Description => $"{Label}: {Value}";
+    public bool IsQrCode => Kind == ContactKind.QrCode;
 }
 
 internal sealed record ContactMatch(RecognizedContact Contact, string Identity, int Start, int Length);

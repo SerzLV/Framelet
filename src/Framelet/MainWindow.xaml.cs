@@ -52,6 +52,7 @@ public partial class MainWindow : Window
         SettingsVersion.Text = "v" + typeof(MainWindow).Assembly.GetName().Version?.ToString(3);
         HistoryItems.ItemsSource = _historyCards;
         InitializeCaptureShortcuts();
+        InitializeHistorySearch();
         Language = XmlLanguage.GetLanguage(UiText.Culture.Name);
         EditorImage.Changed += EditorChanged;
         EditorImage.SelectionChanged += UpdateSelectionOptions;
@@ -113,11 +114,15 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _fieldExport?.Cancel();
+        CaptureNotice.Dismiss();
         _ocrDownload?.Cancel();
         CancelHistoryConfirmation();
         CancelOcrRequest();
         _appearanceSaveTimer.Stop();
         _editSaveTimer.Stop();
+        _backgroundIndexTimer.Stop();
+        _historyIndexRequest?.Cancel();
         FinishHistoryGesture(cancel: true);
         DetachCaptureCommands();
         foreach (var pin in _pins.ToArray())
@@ -554,6 +559,12 @@ public partial class MainWindow : Window
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_fieldExport is { } export && e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            export.Cancel();
+            return;
+        }
         if (OcrLanguagePicker.IsOpen)
         {
             OcrLanguagePicker_KeyDown(sender, e);
@@ -614,6 +625,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F && HomeView.IsVisible && HomeView.IsEnabled)
+        {
+            e.Handled = true;
+            FocusHistorySearch();
+            return;
+        }
+
         if (IsSelectingHistory && HomeView.IsVisible && HomeView.IsEnabled)
         {
             var modifiers = Keyboard.Modifiers;
@@ -645,6 +663,14 @@ public partial class MainWindow : Window
 
         if (EditorImage.IsEditingText)
             return;
+
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat)
+                await ChooseImageAsync();
+            return;
+        }
 
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.V
             && Keyboard.FocusedElement is not TextBox { IsReadOnly: false })
@@ -759,6 +785,7 @@ public partial class MainWindow : Window
         HotkeysSetting.IsChecked = _preferences.Hotkeys;
         EndCrop(returnFocus: false);
         HistorySetting.IsChecked = _preferences.KeepHistory;
+        BackgroundIndexSetting.IsChecked = _preferences.BackgroundIndex;
         PrintScreenSetting.IsChecked = _preferences.PrintScreen;
         RefreshStartupSetting();
         RefreshStorageSetting();
@@ -790,6 +817,7 @@ public partial class MainWindow : Window
         {
             Hotkeys = HotkeysSetting.IsChecked == true,
             KeepHistory = HistorySetting.IsChecked == true,
+            BackgroundIndex = BackgroundIndexSetting.IsChecked == true,
             PrintScreen = PrintScreenSetting.IsChecked == true
         };
         if (TrySavePreferences(desired))
@@ -801,6 +829,7 @@ public partial class MainWindow : Window
         {
             HotkeysSetting.IsChecked = _preferences.Hotkeys;
             HistorySetting.IsChecked = _preferences.KeepHistory;
+            BackgroundIndexSetting.IsChecked = _preferences.BackgroundIndex;
             PrintScreenSetting.IsChecked = _preferences.PrintScreen;
         }
     }
@@ -820,6 +849,7 @@ public partial class MainWindow : Window
         UiText.Apply(language);
         Language = XmlLanguage.GetLanguage(UiText.Culture.Name);
         UpdateHotkeyLabels();
+        UpdateHistoryFilterLabel();
         _historyCards.Clear();
         RefreshHistory(_recent);
         RefreshOcrContactLabels();

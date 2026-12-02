@@ -10,7 +10,12 @@ using Rect = System.Windows.Rect;
 namespace Framelet;
 
 internal sealed record RecognizedImage(string Text, IReadOnlyList<RecognizedContact> Contacts, OcrLayout Layout,
-    IReadOnlyList<Rect> ContactRegions);
+    IReadOnlyList<Rect> ContactRegions)
+{
+    // A screenshot of a QR code alone has no text to copy.
+    internal string TextOrCodes => !string.IsNullOrWhiteSpace(Text) ? Text
+        : string.Join("\r\n", Contacts.Where(contact => contact.Kind == ContactKind.QrCode).Select(contact => contact.Value));
+}
 
 internal static partial class OcrService
 {
@@ -28,9 +33,21 @@ internal static partial class OcrService
 
     internal static async Task<RecognizedImage> RecognizeAsync(BitmapSource image, string language, CancellationToken token)
     {
-        var layout = await RecognizeLayoutAsync(image, language, AutomaticLanguages, includeWords: true, token).ConfigureAwait(false);
+        var (codes, page) = await Task.Run(() =>
+        {
+            var found = QrCodeReader.Find(image);
+            // Tesseract reads the pattern of a code as random letters.
+            return (found, found.Length == 0 ? image : QrCodeReader.Cover(image, found));
+        }, token).ConfigureAwait(false);
+        var layout = await RecognizeLayoutAsync(page, language, AutomaticLanguages, includeWords: true, token).ConfigureAwait(false);
         var (fields, redactions) = ReadFields(layout, RegionInfo.CurrentRegion.TwoLetterISORegionName);
-        return new RecognizedImage(NormalizeShortcuts(layout.RawText), fields, layout, redactions);
+        return new RecognizedImage(NormalizeShortcuts(layout.RawText), [.. fields, .. codes], layout, redactions);
+    }
+
+    internal static Task<OcrTable?> RecognizeTableAsync(BitmapSource image, string language, CancellationToken token)
+    {
+        var languages = language == AutomaticMode ? AutomaticLanguages : language;
+        return UseEngineAsync(languages, engine => RecognizeTable(engine, image, token), token);
     }
 
     internal static async Task<string> RecognizeTextAsync(BitmapSource image, string automaticLanguages, CancellationToken token)
@@ -39,14 +56,28 @@ internal static partial class OcrService
         return NormalizeShortcuts(layout.RawText);
     }
 
-    private static async Task<OcrLayout> RecognizeLayoutAsync(BitmapSource image, string language, string automaticLanguages,
+    private static Task<OcrLayout> RecognizeLayoutAsync(BitmapSource image, string language, string automaticLanguages,
         bool includeWords, CancellationToken token)
+    {
+        var automatic = language == AutomaticMode && automaticLanguages.Contains('+');
+        return UseEngineAsync(language == AutomaticMode ? automaticLanguages : language,
+            engine => image.PixelHeight > 4700 && image.PixelHeight > image.PixelWidth * 2L
+                ? RecognizeTallImage(engine, image, includeWords, automatic, token)
+                : RecognizePage(engine, image, includeWords, automatic, token), token);
+    }
+
+    private static async Task<T> UseEngineAsync<T>(string languages, Func<TesseractEngine, T> recognize, CancellationToken token)
     {
         await Worker.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Recognize(image, language == AutomaticMode ? automaticLanguages : language,
-                includeWords, language == AutomaticMode && automaticLanguages.Contains('+'), token), token).ConfigureAwait(false);
+            return await Task.Run(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                if (_shuttingDown)
+                    throw new OperationCanceledException();
+                return recognize(GetEngine(languages));
+            }, token).ConfigureAwait(false);
         }
         finally
         {
@@ -54,17 +85,6 @@ internal static partial class OcrService
             if (_shuttingDown)
                 ReleaseResources();
         }
-    }
-
-    private static OcrLayout Recognize(BitmapSource image, string languages, bool includeWords, bool automatic, CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        if (_shuttingDown)
-            throw new OperationCanceledException();
-        var engine = GetEngine(languages);
-        return image.PixelHeight > 4700 && image.PixelHeight > image.PixelWidth * 2L
-            ? RecognizeTallImage(engine, image, includeWords, automatic, token)
-            : RecognizePage(engine, image, includeWords, automatic, token);
     }
 
     private static TesseractEngine GetEngine(string languages)
@@ -95,6 +115,8 @@ internal static partial class OcrService
         _shuttingDown = true;
         ReleaseResources();
     }
+
+    internal static void ReleaseIdleEngine() => ReleaseResources();
 
     private static void ReleaseResources()
     {
@@ -131,6 +153,45 @@ internal static partial class OcrService
 
         token.ThrowIfCancellationRequested();
         return layout;
+    }
+
+    private static OcrTable? RecognizeTable(TesseractEngine engine, BitmapSource image, CancellationToken token)
+    {
+        var table = TableImage.Create(image);
+        token.ThrowIfCancellationRequested();
+        // The default page analysis reads a table by columns and drops isolated digits.
+        var layout = Read(table.Image, PageSegMode.SingleBlock);
+        return OcrTable.Build(table, layout.Words, bounds =>
+        {
+            token.ThrowIfCancellationRequested();
+            var cell = new CroppedBitmap(table.Image, bounds);
+            var text = Read(cell, PageSegMode.SingleLine).RawText;
+            return text.Length > 0 ? text : Read(cell, PageSegMode.SingleChar).RawText;
+        });
+
+        OcrLayout Read(BitmapSource source, PageSegMode mode)
+        {
+            const int margin = 12;
+            var padded = AddMargin(source, margin);
+            var scale = Math.Clamp(4700d / Math.Max(padded.PixelWidth, padded.PixelHeight), 0.1, 2.5);
+            using var pix = OcrInput.Create(new TransformedBitmap(padded, new ScaleTransform(scale, scale)));
+            var layout = ReadLayout(engine, pix, mode, (double)padded.PixelWidth / pix.Width, (double)padded.PixelHeight / pix.Height, includeWords: true);
+            return layout with { Words = layout.Words.Select(word => word with { Bounds = Rect.Offset(word.Bounds, -margin, -margin) }).ToArray() };
+        }
+    }
+
+    private static BitmapSource AddMargin(BitmapSource source, int margin)
+    {
+        var width = source.PixelWidth + margin * 2;
+        var height = source.PixelHeight + margin * 2;
+        var pixels = new byte[checked(width * height * 4)];
+        source.CopyPixels(new System.Windows.Int32Rect(0, 0, 1, 1), pixels, width * 4, 0);
+        for (var index = 4; index < pixels.Length; index++)
+            pixels[index] = pixels[index % 4];
+        source.CopyPixels(System.Windows.Int32Rect.Empty, pixels, width * 4, (margin * width + margin) * 4);
+        var result = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
+        result.Freeze();
+        return result;
     }
 
     private static OcrLayout RecognizeTallImage(TesseractEngine engine, BitmapSource image, bool includeWords, bool automatic, CancellationToken token)
@@ -190,20 +251,25 @@ internal static partial class OcrService
         return new OcrLayout(text.ToString(), words);
     }
 
-    internal static (RecognizedContact[] Fields, Rect[] Redactions) ReadFields(OcrLayout layout, string region)
+    internal static IEnumerable<ContactMatch> FindFields(string text, string region)
     {
-        var financial = FinancialFieldExtractor.Find(layout.RawText);
-        var matches = ContactExtractor.Find(layout.RawText, region)
+        var financial = FinancialFieldExtractor.Find(text);
+        return ContactExtractor.Find(text, region)
             .Where(contact => contact.Contact.Kind != ContactKind.Phone || !financial.Any(field =>
                 contact.Start < field.Start + field.Length && field.Start < contact.Start + contact.Length))
             .Concat(financial);
+    }
+
+    internal static (RecognizedContact[] Fields, Rect[] Redactions) ReadFields(OcrLayout layout, string region)
+    {
+        var matches = FindFields(layout.RawText, region);
         var fields = new List<RecognizedContact>();
         var redactions = new HashSet<Rect>();
         foreach (var group in matches.GroupBy(match => (match.Contact.Kind, match.Identity)))
         {
             var regions = group.SelectMany(match => MatchRegions(layout, match)).Distinct().ToArray();
             fields.Add(group.First().Contact with { Regions = regions });
-            if (group.Key.Kind is ContactKind.Email or ContactKind.Phone or ContactKind.Address or ContactKind.Location)
+            if (RedactionGroup.IsContact(group.Key.Kind))
                 redactions.UnionWith(regions);
         }
         return (fields.ToArray(), redactions.ToArray());

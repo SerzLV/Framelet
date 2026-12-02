@@ -17,6 +17,8 @@ internal static partial class Program
             HistoryCleansUnreferencedJournals(directory.FullName);
             HistoryViewportIncludesLastRow();
             HistoryMarqueeIntersectsCards();
+            HistorySearchIgnoresOrderAndSimilarLetters();
+            HistorySearchFiltersAndExplainsResults();
             OcrCacheTracksImageChanges(directory.FullName);
             DrawingPreferencesRememberColorAndStroke(directory.FullName);
             LanguageFollowsSystem();
@@ -25,6 +27,12 @@ internal static partial class Program
             OcrTemplatesFindLabelledValues(directory.FullName);
             OcrReadsGroupedIbanBelowItsLabel();
             OcrFindsNamesForRedaction();
+            OcrTablesKeepRowsColumnsAndNumbers();
+            OcrTablesUseRulesAndReconcileReadings();
+            QrCodesAreReadAndLocated();
+            QrPatternsDoNotBecomeText();
+            QrLinksAreCheckedBeforeOpening();
+            ImageFilesOpenWithOrientation(directory.FullName);
             OcrLanguageCatalogKeepsTheDefault(directory.FullName);
             OcrDownloadsWaitWhileBytesArrive().GetAwaiter().GetResult();
             RegionSelectionUsesDesktopCoordinates();
@@ -51,11 +59,17 @@ internal static partial class Program
                 PinnedCaptureUsesConnectedDisplays(app);
                 TextAnnotationCompletionPreservesUndo();
                 OcrTemplateDialogPreviewsMatches();
+                FieldsExportToCsv(directory.FullName);
+                ToolbarCoversChosenFields();
+                QrWindowAsksBeforeOpening();
+                NewShortcutsDoNotReplaceAssignedOnes(directory.FullName);
+                HistoryFiltersUpdateTheList(directory.FullName);
                 OcrSettingsSwitchTabsAndSaveAutoLanguages(directory.FullName);
             }
             finally
             {
                 app.Shutdown();
+                OcrService.Shutdown();
             }
         }
         finally
@@ -209,6 +223,10 @@ internal static partial class Program
         Require(!HistoryViewport.IntersectingCards(8, width, new Rect(222, 4, 7, 500)).Any()
             && !HistoryViewport.IntersectingCards(8, width, new Rect(4, 161, 600, 8)).Any(),
             "History marquee does not select cards when it covers only the gutters");
+        Require(HistoryViewport.IntersectingCards(8, width, new Rect(-40, -8, 300, 100)).SequenceEqual([0, 1])
+            && HistoryViewport.IntersectingCards(8, width, new Rect(width - 5, 300, 400, 900)).SequenceEqual([])
+            && HistoryViewport.IntersectingCards(8, width, new Rect(400, 500, 900, 900)).SequenceEqual([]),
+            "A marquee that starts in the margins or below the list selects only the cards it touches");
         var laterRow = new Rect(0, 4200 * HistoryViewport.TileHeight + 5, 230, 9);
         Require(HistoryViewport.IntersectingCards(20_001, HistoryViewport.TileWidth * 4 + 10, laterRow).SequenceEqual([16_800]),
             "History marquee addresses the same cards whether their row has been realized or not");

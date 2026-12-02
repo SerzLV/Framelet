@@ -17,6 +17,7 @@ public partial class MainWindow
     private bool _copyWhenOcrReady;
     private Rect[] _ocrFieldRegions = [];
     private RecognizedImage? _ocrResult;
+    private CancellationTokenSource? _ocrTableRequest;
 
     private async void Ocr_Click(object sender, RoutedEventArgs e) => await OpenOcrAsync();
     private async void RefreshOcr_Click(object sender, RoutedEventArgs e) => await RecognizeOcrAsync();
@@ -66,7 +67,7 @@ public partial class MainWindow
             if (_ocrRequest != request)
                 return;
 
-            if (string.IsNullOrWhiteSpace(result.Text))
+            if (string.IsNullOrWhiteSpace(result.Text) && result.Contacts.Count == 0)
             {
                 SetOcrStatus("OcrNoText");
                 RefreshOcrButton.Visibility = Visibility.Visible;
@@ -150,6 +151,7 @@ public partial class MainWindow
 
     private void ClearOcrResults()
     {
+        _ocrTableRequest?.Cancel();
         _ocrResult = null;
         _ocrFieldRegions = [];
         OcrHighlightAll.IsChecked = false;
@@ -228,26 +230,26 @@ public partial class MainWindow
     private void BuildRedactionOptions(IEnumerable<RecognizedContact> fields)
     {
         OcrRedactGroups.Children.Clear();
-        foreach (var group in fields.Where(field => field.Regions.Count > 0).GroupBy(field => (field.Kind, field.TemplateName)))
+        foreach (var group in RedactionGroup.From(fields))
         {
             var choice = new CheckBox
             {
-                Tag = new RedactionChoice(group.Key.Kind, group.SelectMany(field => field.Regions).Distinct().ToArray()),
-                IsChecked = group.Key.Kind is ContactKind.Email or ContactKind.Phone or ContactKind.Address or ContactKind.Location,
+                Tag = group,
+                IsChecked = group.SelectedByDefault,
                 FontSize = 12,
                 Margin = new Thickness(0, 0, 0, 6)
             };
             var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            if (group.Key.TemplateName is { } name)
+            if (group.TemplateName is { } name)
                 label.Text = name;
             else
-                label.SetResourceReference(TextBlock.TextProperty, UiText.Key(group.Key.Kind.ToString()));
+                label.SetResourceReference(TextBlock.TextProperty, UiText.Key(group.Kind.ToString()));
             choice.Content = label;
             choice.Checked += OcrRedactChoice_Changed;
             choice.Unchecked += OcrRedactChoice_Changed;
             OcrRedactGroups.Children.Add(choice);
         }
-        OcrChooseNames.IsEnabled = RedactionChoices.Any(choice => ((RedactionChoice)choice.Tag).Kind == ContactKind.PersonName);
+        OcrChooseNames.IsEnabled = RedactionChoices.Any(choice => ((RedactionGroup)choice.Tag).Kind == ContactKind.PersonName);
         UpdateRedactButton();
     }
 
@@ -260,7 +262,7 @@ public partial class MainWindow
     private void ChooseNames_Click(object sender, RoutedEventArgs e)
     {
         foreach (var choice in RedactionChoices)
-            choice.IsChecked = ((RedactionChoice)choice.Tag).Kind == ContactKind.PersonName;
+            choice.IsChecked = ((RedactionGroup)choice.Tag).Kind == ContactKind.PersonName;
     }
 
     private void ChooseAll_Click(object sender, RoutedEventArgs e)
@@ -274,7 +276,7 @@ public partial class MainWindow
         if (_ocrResult is null || _scannedOcrRevision != EditorImage.OcrRevision)
             return;
         var regions = RedactionChoices.Where(choice => choice.IsChecked == true)
-            .SelectMany(choice => ((RedactionChoice)choice.Tag).Regions).Distinct().ToArray();
+            .SelectMany(choice => ((RedactionGroup)choice.Tag).Regions).Distinct().ToArray();
         if (regions.Length == 0)
             return;
 
@@ -286,7 +288,41 @@ public partial class MainWindow
         Report(UiText.Get("OcrFieldsHidden"));
     }
 
-    private sealed record RedactionChoice(ContactKind Kind, Rect[] Regions);
+    private async void CopyOcrTable_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ocrTableRequest is not null || _ocrResult is not { } result)
+            return;
+
+        using var request = new CancellationTokenSource();
+        _ocrTableRequest = request;
+        OcrCopyTable.IsEnabled = false;
+        Report(UiText.Get("OcrTableWorking"));
+        try
+        {
+            var image = await EditorImage.ExportForOcrAsync();
+            var table = await OcrService.RecognizeTableAsync(image, _ocrLanguage, request.Token);
+            if (!ReferenceEquals(result, _ocrResult))
+                return;
+            if (table is null)
+                Report(UiText.Get("OcrTableMissing"), true);
+            else
+                await CopyRecognizedAsync(OcrCopyTable, table.ToTabSeparated(),
+                    UiText.Format("OcrTableCopied", table.Rows.Length, table.Rows[0].Length));
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine(ex);
+            Report(UiText.Get("OcrFailure"), true);
+        }
+        finally
+        {
+            _ocrTableRequest = null;
+            OcrCopyTable.IsEnabled = true;
+        }
+    }
 
     private async void CopyOcrText_Click(object sender, RoutedEventArgs e)
     {

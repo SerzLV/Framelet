@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -13,7 +14,7 @@ public partial class MainWindow
     private HistoryItem? _renameTarget;
     private Action<bool>? _historyConfirmation;
     private readonly HashSet<string> _selectedHistoryPaths = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<HistoryItem, string> _historyText = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<HistoryItem, HistoryText> _historyText = new(ReferenceEqualityComparer.Instance);
     private HashSet<HistoryItem> _historyMembership = new(ReferenceEqualityComparer.Instance);
     private CancellationTokenSource? _historyIndexRequest;
     private bool _historyIndexUnavailable;
@@ -191,7 +192,7 @@ public partial class MainWindow
         HistorySelectionActions.Visibility = IsSelectingHistory ? Visibility.Visible : Visibility.Collapsed;
         HistorySelectedCount.Text = UiText.Format("HistorySelectedCount", _selectedHistoryPaths.Count);
         SelectAllHistoryButton.IsEnabled = _filteredHistory.Count > _selectedHistoryPaths.Count;
-        DeleteSelectedHistoryButton.IsEnabled = _selectedHistoryPaths.Count > 0;
+        DeleteSelectedHistoryButton.IsEnabled = ExportSelectedFieldsButton.IsEnabled = _selectedHistoryPaths.Count > 0;
     }
 
     private Task<bool> AskHistoryConfirmationAsync(string title, string message, string action, UIElement restoreFocus)
@@ -328,13 +329,12 @@ public partial class MainWindow
 
     private void FilterHistory()
     {
-        var query = HistorySearch.Text.Trim();
-        var contentQuery = NormalizeHistorySearchText(query);
-        var searching = query.Length > 0;
+        _historyQuery = ReadHistoryQuery();
+        var searching = _historyQuery.IsActive;
+        var now = DateTime.Now;
         var visible = searching
-            ? _recent.Where(entry => entry.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || entry.FileName.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || (_historyText.TryGetValue(entry, out var text) && text.Contains(contentQuery, StringComparison.OrdinalIgnoreCase))).ToArray()
+            ? _recent.Where(entry => _historyQuery.Matches(entry.DisplayName, entry.FileName, entry.CreatedUtc.ToLocalTime(),
+                _historyText.GetValueOrDefault(entry), now)).ToArray()
             : _recent;
         if (_historyGesture is not null && !ReferenceEquals(_filteredHistory, visible)
             && !_filteredHistory.SequenceEqual(visible, ReferenceEqualityComparer.Instance))
@@ -343,13 +343,15 @@ public partial class MainWindow
         if (_selectedHistoryPaths.Count > 0)
             _selectedHistoryPaths.IntersectWith(visible.Select(item => item.FilePath));
         UpdateHistorySelection();
+        foreach (var card in _historyCards)
+            card.Snippet = HistorySnippet(card.Item);
         RequestHistoryLayout();
         HistorySearchClear.Visibility = HistorySearch.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHistory.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         HistoryCount.Text = searching ? $"{visible.Count:N0} / {_recent.Count:N0}" : _recent.Count == 0 ? "" : $"{_recent.Count:N0}";
-        var indexing = searching && !_historyIndexUnavailable && _historyText.Count < _recent.Count;
+        var indexing = _historyQuery.NeedsText && !_historyIndexUnavailable && _historyText.Count < _recent.Count;
         var progress = indexing ? UiText.Format("HistoryIndexProgress", _historyText.Count, _recent.Count) : "";
-        HistoryIndexStatus.Visibility = searching && ((indexing && visible.Count > 0) || (_historyIndexUnavailable && _historyText.Count < _recent.Count))
+        HistoryIndexStatus.Visibility = _historyQuery.NeedsText && ((indexing && visible.Count > 0) || (_historyIndexUnavailable && _historyText.Count < _recent.Count))
             ? Visibility.Visible : Visibility.Collapsed;
         HistoryIndexStatus.Text = indexing ? progress : UiText.Get("HistoryIndexUnavailable");
         EmptyTitle.Text = UiText.Get(indexing ? "HistorySearching" : searching ? "HistoryNoResults" : _preferences.KeepHistory ? "EmptyTitle" : "HistoryOff");
@@ -378,8 +380,10 @@ public partial class MainWindow
 
     private void UpdateHistoryIndex()
     {
-        if (HistorySearch is null || !HomeView.IsVisible || string.IsNullOrWhiteSpace(HistorySearch.Text))
+        if (HistorySearch is null || !HomeView.IsVisible || !_historyQuery.NeedsText)
         {
+            if (_indexingInBackground)
+                return;
             var previous = _historyIndexRequest;
             _historyIndexRequest = null;
             previous?.Cancel();
@@ -401,24 +405,28 @@ public partial class MainWindow
             foreach (var item in _recent)
             {
                 request.Token.ThrowIfCancellationRequested();
+                if (_indexingInBackground && (_busy || !CanIndexInBackground(IndexContinueIdle)))
+                    break;
                 if (!_historyMembership.Contains(item) || _historyText.ContainsKey(item))
                     continue;
 
-                string text;
+                var region = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+                HistoryText text;
                 try
                 {
-                    text = await _history.ReadHistoryTextAsync(item.FilePath, request.Token);
+                    var recognized = await _history.ReadHistoryTextAsync(item.FilePath, request.Token);
+                    text = await Task.Run(() => HistoryText.Create(recognized, region), request.Token);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or NotSupportedException)
                 {
                     Trace.WriteLine(ex);
-                    text = "";
+                    text = HistoryText.Create("", region);
                 }
 
                 request.Token.ThrowIfCancellationRequested();
                 if (_historyMembership.Contains(item))
                 {
-                    _historyText[item] = NormalizeHistorySearchText(text);
+                    _historyText[item] = text;
                     if (refresh.ElapsedMilliseconds >= 120)
                     {
                         FilterHistory();
@@ -449,9 +457,6 @@ public partial class MainWindow
             }
         }
     }
-
-    private static string NormalizeHistorySearchText(string text)
-        => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private void HistorySearch_KeyDown(object sender, KeyEventArgs e)
     {

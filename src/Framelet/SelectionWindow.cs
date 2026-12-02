@@ -11,9 +11,9 @@ internal sealed class SelectionWindow : Window
 {
     internal SelectionWindow(ScreenSnapshot snapshot, bool activate, string promptKey, string adjustPromptKey,
         RegionSelection session, Action<Drawing.Rectangle> selected, Action<Drawing.Rectangle>? copy, Action canceled,
-        Action<KeyEventArgs>? editKey = null)
+        Action<KeyEventArgs>? editKey = null, bool instant = false)
         : this(snapshot, activate, new SelectionSurface(snapshot, UiText.Get(promptKey), UiText.Get(adjustPromptKey),
-            canceled, session, selected), canceled)
+            canceled, session, selected, instant), canceled)
     {
         PreviewKeyDown += (_, e) =>
         {
@@ -97,15 +97,17 @@ internal sealed class SelectionSurface : FrameworkElement
     private readonly Action _canceled;
     private readonly RegionSelection? _session;
     private readonly Action<Drawing.Rectangle>? _selected;
+    private readonly bool _instant;
     private readonly Action<Int32Rect>? _tailSelected;
     private readonly Int32Rect? _extension;
     private Point? _tailPointer;
 
     internal SelectionSurface(ScreenSnapshot snapshot, string prompt, string adjustPrompt, Action canceled,
-        RegionSelection session, Action<Drawing.Rectangle> selected) : this(snapshot, prompt, canceled)
+        RegionSelection session, Action<Drawing.Rectangle> selected, bool instant) : this(snapshot, prompt, canceled)
     {
         _session = session;
         _selected = selected;
+        _instant = instant;
         _adjustPrompt = adjustPrompt;
         Loaded += (_, _) =>
         {
@@ -199,6 +201,8 @@ internal sealed class SelectionSurface : FrameworkElement
 
         var confirmed = _session?.End(CaptureService.CursorPosition);
         ReleaseMouseCapture();
+        if (_instant)
+            confirmed ??= _session?.Selection;
         if (confirmed is { } region)
             _selected?.Invoke(region);
         if (_extension is { } range)

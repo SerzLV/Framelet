@@ -13,12 +13,16 @@ public partial class MainWindow
 {
     private const int ScrollingShortcutId = 8104;
     private const int LastCaptureShortcutId = 8105;
+    private const int TextShortcutId = 8106;
+    private const int RepeatShortcutId = 8107;
     private static readonly (int Id, uint Key, CaptureMode Mode)[] Shortcuts =
     [
         (8101, 0x31, CaptureMode.Region),
         (8102, 0x32, CaptureMode.Screen),
         (8103, 0x33, CaptureMode.Window),
-        (ScrollingShortcutId, 0x34, CaptureMode.Scrolling)
+        (ScrollingShortcutId, 0x34, CaptureMode.Scrolling),
+        (TextShortcutId, 0x36, CaptureMode.Text),
+        (RepeatShortcutId, 0x37, CaptureMode.Repeat)
     ];
     private static readonly int[] CaptureActionIds = [.. Shortcuts.Select(shortcut => shortcut.Id), LastCaptureShortcutId];
 
@@ -95,6 +99,8 @@ public partial class MainWindow
         menu.AddCommand("CaptureWindow", "Window", async (_, _) => await CaptureAsync(CaptureMode.Window));
         menu.AddCommand("CaptureDelayed", "Timer", async (_, _) => await CaptureAsync(CaptureMode.Delayed));
         menu.AddCommand("CaptureScrolling", "Scroll", async (_, _) => await CaptureAsync(CaptureMode.Scrolling));
+        menu.AddCommand("CaptureText", "Ocr", async (_, _) => await CaptureAsync(CaptureMode.Text));
+        menu.AddCommand("CaptureRepeat", "Repeat", async (_, _) => await CaptureAsync(CaptureMode.Repeat));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.AddCommand("TrayExit", "Power", async (_, _) => await RunOperation(async () =>
         {
@@ -177,6 +183,8 @@ public partial class MainWindow
         CaptureMode.Region => "ShortcutRegion",
         CaptureMode.Screen => "ShortcutScreen",
         CaptureMode.Scrolling => "ShortcutScrolling",
+        CaptureMode.Text => "CaptureText",
+        CaptureMode.Repeat => "CaptureRepeat",
         _ => "ShortcutWindow"
     };
 
@@ -246,7 +254,18 @@ public partial class MainWindow
                 await CaptureQuickToClipboardAsync(mode);
                 return;
             }
+            if (mode == CaptureMode.Text)
+            {
+                await CaptureTextAsync();
+                return;
+            }
+            if (mode == CaptureMode.Repeat)
+            {
+                await RepeatCaptureAsync();
+                return;
+            }
 
+            CaptureNotice.Dismiss();
             var previousWindow = _foregroundTracker.Recall();
             var returnOnCancel = IsVisible && WindowState != WindowState.Minimized;
             CloseSettings();
@@ -306,6 +325,7 @@ public partial class MainWindow
         var wasVisible = IsVisible;
         var wasActive = IsActive;
         RegionCapture? capture;
+        CaptureNotice.Dismiss();
         Hide();
         try
         {
@@ -336,12 +356,13 @@ public partial class MainWindow
                 return;
             }
 
-            RecordCapture(image, capture.Snapshot.Bounds.Location);
+            if (capture.Link is null || capture.Document is not null)
+                RecordCapture(image, capture.Snapshot.Bounds.Location);
             if (capture is { Output: SelectionOutput.Save, FilePath: { } path })
                 Report(UiText.Format("SavedFile", Path.GetFileName(path)));
             else if (capture.Output == SelectionOutput.Pin)
                 PinImage(image, capture.Snapshot.Bounds.Location);
-            else
+            else if (capture.Link is null)
             {
                 await CopyImageToClipboardAsync(image);
                 Report(UiText.Get("ImageCopied"));
@@ -349,20 +370,16 @@ public partial class MainWindow
         }
         finally
         {
-            if (wasVisible)
-            {
-                if (wasActive)
-                    ShowWorkspace();
-                else
-                {
-                    var showActivated = ShowActivated;
-                    ShowActivated = false;
-                    try { Show(); }
-                    finally { ShowActivated = showActivated; }
-                }
-            }
+            RestoreWorkspace(wasVisible, wasActive);
         }
 
+        // The browser opens last so that restoring Framelet does not cover it.
+        if (capture.Link is { } link)
+        {
+            OpenQrLink(link);
+            if (capture.Document is null)
+                return;
+        }
         await RememberClipboardCaptureAsync(capture.Snapshot.Image, capture.Document);
     }
 
@@ -406,6 +423,7 @@ public partial class MainWindow
         {
             CaptureMode.Scrolling => ("ScrollSelectionPrompt", "ScrollSelectionAdjustPrompt"),
             CaptureMode.Region => ("SelectionPrompt", "EditorSelectionAdjustPrompt"),
+            CaptureMode.Text => ("TextCapturePrompt", "TextCapturePrompt"),
             _ => ("QuickCapturePrompt", "ClipboardSelectionAdjustPrompt")
         };
         var singleDisplay = mode == CaptureMode.Scrolling;
@@ -419,13 +437,14 @@ public partial class MainWindow
         using var edits = mode is CaptureMode.QuickClipboard or CaptureMode.Delayed
             ? new SelectionEditingSession(session, screens, ink, EditorImage.StrokeWidth, EditorImage.NewCurveHasBothHeads,
                 SelectionColors, RememberColor, RememberStrokeWidth, text => AccessClipboardAsync(() => Clipboard.SetText(text)),
+                () => _preferences.OcrTemplates ?? [],
                 request => completion.TrySetResult(request), () => completion.TrySetResult(null))
             : null;
         Action<KeyEventArgs>? editKey = edits is null ? null : edits.HandleKey;
         var windows = screens.Select((screen, index) => new SelectionWindow(screen, index == 0, promptKey, adjustPromptKey, session,
             region => completion.TrySetResult(new SelectionRequest(region)),
             singleDisplay ? null : region => completion.TrySetResult(new SelectionRequest(region, SelectionOutput.Copy)),
-            () => completion.TrySetResult(null), editKey)).ToArray();
+            () => completion.TrySetResult(null), editKey, instant: mode == CaptureMode.Text)).ToArray();
 
         SelectionRequest? selection;
         try
@@ -448,9 +467,11 @@ public partial class MainWindow
         }
         if (selection is not { } captured)
             return null;
+        if (mode is CaptureMode.Region or CaptureMode.QuickClipboard or CaptureMode.Delayed)
+            _lastRegion = captured.Bounds;
 
         var image = captured.Rendered ?? await Task.Run(() => CaptureService.CropDisplays(screens, captured.Bounds));
-        return new RegionCapture(new ScreenSnapshot(captured.Bounds, image), captured.Output, captured.Document, captured.FilePath);
+        return new RegionCapture(new ScreenSnapshot(captured.Bounds, image), captured.Output, captured.Document, captured.FilePath, captured.Link);
     }
 
     private IEnumerable<SelectionSwatch> SelectionColors()
