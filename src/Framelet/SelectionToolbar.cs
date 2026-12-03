@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace Framelet;
@@ -278,7 +277,7 @@ internal sealed class SelectionToolbar : Window
         var handle = new WindowInteropHelper(this).Handle;
         if (!IsVisible || handle == IntPtr.Zero)
             return;
-        var area = Forms.Screen.FromPoint(Corner(_selection)).WorkingArea;
+        var area = Displays.FromPoint(Corner(_selection)).WorkingArea;
         var dpi = Native.GetDpiForWindow(handle);
         var scale = dpi == 0 ? 1 : dpi / 96d;
         var maxWidth = Math.Max(1, area.Width / scale);

@@ -17,6 +17,8 @@ internal static partial class Program
             HistoryCleansUnreferencedJournals(directory.FullName);
             HistoryViewportIncludesLastRow();
             HistoryMarqueeIntersectsCards();
+            DisplaysMatchWindows();
+            OldUnpackedCopiesAreRemoved(directory.FullName);
             HistorySearchIgnoresOrderAndSimilarLetters();
             HistorySearchFiltersAndExplainsResults();
             OcrCacheTracksImageChanges(directory.FullName);
@@ -64,6 +66,7 @@ internal static partial class Program
                 QrWindowAsksBeforeOpening();
                 NewShortcutsDoNotReplaceAssignedOnes(directory.FullName);
                 HistoryFiltersUpdateTheList(directory.FullName);
+                TrayMenuUsesTheAppStyle();
                 OcrSettingsSwitchTabsAndSaveAutoLanguages(directory.FullName);
             }
             finally

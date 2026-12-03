@@ -4,7 +4,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -355,7 +354,7 @@ internal partial class ScrollCaptureWindow : Window
                 return;
             }
 
-            var screen = Forms.Screen.FromRectangle(_selection).Bounds;
+            var screen = Displays.FromRectangle(_selection).Bounds;
             Native.DwmFlush();
             var image = await Task.Run(() => CaptureService.Capture(screen));
             if (_closed)
@@ -652,7 +651,7 @@ internal partial class ScrollCaptureWindow : Window
             return;
 
         var handle = new WindowInteropHelper(this).Handle;
-        var area = Forms.Screen.FromRectangle(_selection).WorkingArea;
+        var area = Displays.FromRectangle(_selection).WorkingArea;
         if (!Native.GetWindowRect(handle, out var size))
             return;
 

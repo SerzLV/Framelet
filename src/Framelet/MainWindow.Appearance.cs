@@ -6,7 +6,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -51,7 +50,7 @@ public partial class MainWindow
             return;
 
         var handle = new WindowInteropHelper(this).Handle;
-        var area = Forms.Screen.FromHandle(handle).WorkingArea;
+        var area = Displays.FromWindow(handle).WorkingArea;
         var dpi = Native.GetDpiForWindow(handle);
         var scale = dpi == 0 ? 1 : dpi / 96d;
         Width = Math.Clamp(saved.Width, MinWidth, Math.Max(MinWidth, area.Width / scale));

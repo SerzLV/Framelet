@@ -6,7 +6,6 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using Forms = System.Windows.Forms;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace Framelet;
@@ -167,7 +166,7 @@ internal sealed class QrCodeWindow : Window
             return;
 
         const uint keepSizeOrderAndActivation = 0x0001 | 0x0004 | 0x0010;
-        var area = Forms.Screen.FromHandle(Owner is null ? handle : new WindowInteropHelper(Owner).Handle).WorkingArea;
+        var area = Displays.FromWindow(Owner is null ? handle : new WindowInteropHelper(Owner).Handle).WorkingArea;
         Native.SetWindowPos(handle, IntPtr.Zero, area.Left + (area.Width - (bounds.Right - bounds.Left)) / 2,
             area.Top + (area.Height - (bounds.Bottom - bounds.Top)) / 2, 0, 0, keepSizeOrderAndActivation);
     }

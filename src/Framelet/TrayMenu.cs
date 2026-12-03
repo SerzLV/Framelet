@@ -1,185 +1,103 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
+using ShapePath = System.Windows.Shapes.Path;
 
 namespace Framelet;
 
-internal sealed class TrayMenu : Forms.ContextMenuStrip
+/// <summary>The tray menu, drawn by WPF in the app's own style.</summary>
+internal sealed class TrayMenu : ContextMenu
 {
-    private static readonly Drawing.Color Surface = Drawing.Color.FromArgb(24, 31, 41);
-    private static readonly Drawing.Color Outline = Drawing.Color.FromArgb(57, 71, 87);
-    private static readonly Drawing.Color Hover = Drawing.Color.FromArgb(38, 51, 64);
-    private static readonly Drawing.Color Keyboard = Drawing.Color.FromArgb(174, 191, 207);
-    private static readonly Drawing.Color TextColor = Drawing.Color.FromArgb(241, 245, 250);
-    private static readonly Drawing.Color ExitColor = Drawing.Color.FromArgb(255, 170, 178);
+    private static readonly SolidColorBrush ExitColor = Frozen(Color.FromRgb(255, 170, 178));
+    private static readonly SolidColorBrush IconColor = Frozen(Color.FromRgb(207, 246, 137));
+    private static readonly SolidColorBrush ShortcutColor = Frozen(Color.FromRgb(174, 191, 207));
+    private static readonly SolidColorBrush DividerColor = Frozen(Color.FromRgb(57, 71, 87));
+    private static readonly ControlTemplate Divider = CreateDivider();
+    private readonly Dictionary<string, (TextBlock Label, TextBlock Shortcut)> _commands = [];
 
-    private readonly Dictionary<string, Forms.ToolStripMenuItem> _commands = [];
-    private readonly List<Drawing.Image> _images = [];
-    private readonly Drawing.Font _menuFont = new("Segoe UI", 9.5f);
-    private readonly Drawing.Font _brandFont = new("Segoe UI", 11f, Drawing.FontStyle.Bold);
-
-    internal TrayMenu(Drawing.Icon icon)
+    internal TrayMenu()
     {
-        BackColor = Surface;
-        ForeColor = TextColor;
-        Font = _menuFont;
-        ShowImageMargin = true;
-        ShowCheckMargin = false;
-        ImageScalingSize = new Drawing.Size(18, 18);
-        Renderer = new FrameletTrayRenderer();
-
-        using var original = icon.ToBitmap();
-        var brand = new Drawing.Bitmap(original, new Drawing.Size(24, 24));
-        _images.Add(brand);
-        Items.Add(new Forms.ToolStripLabel("Framelet", brand)
+        Style = (Style)FindResource("HistoryMenu");
+        FontFamily = new FontFamily("Segoe UI");
+        FontSize = 13;
+        MinWidth = 250;
+        HasDropShadow = true;
+        Placement = PlacementMode.MousePoint;
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 4) };
+        brand.Children.Add(new Image
         {
-            Font = _brandFont,
-            ForeColor = TextColor,
-            ImageScaling = Forms.ToolStripItemImageScaling.None,
-            Margin = new Forms.Padding(0, 3, 0, 2),
-            Padding = new Forms.Padding(2)
+            Source = BitmapFrame.Create(new Uri("pack://application:,,,/Framelet;component/Assets/Framelet.ico")), Width = 20, Height = 20,
+            Margin = new Thickness(0, 0, 8, 0)
         });
-        Items.Add(new Forms.ToolStripSeparator());
+        brand.Children.Add(new TextBlock { Text = "Framelet", FontSize = 15, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+        // A plain element would be wrapped in a menu item that can be clicked.
+        Items.Add(new MenuItem
+        {
+            Style = (Style)FindResource("HistoryMenuItem"), Header = brand, Padding = new Thickness(0),
+            IsHitTestVisible = false, Focusable = false
+        });
+        AddSeparator();
+        // The tray icon has no window of its own. Activating the menu lets a click elsewhere close it.
+        Opened += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(this) is HwndSource source)
+                Native.SetForegroundWindow(source.Handle);
+        };
     }
 
-    internal void AddCommand(string label, string icon, EventHandler handler)
+    internal void AddCommand(string label, string icon, Action action)
     {
-        var image = CreateIcon(icon, label == "TrayExit" ? ExitColor : Drawing.Color.FromArgb(207, 246, 137));
-        _images.Add(image);
-        var item = new Forms.ToolStripMenuItem(UiText.Get(label), image, handler)
+        var exit = label == "TrayExit";
+        var text = new TextBlock { Text = UiText.Get(label), VerticalAlignment = VerticalAlignment.Center };
+        var shortcut = new TextBlock { Foreground = ShortcutColor, FontSize = 12, Margin = new Thickness(24, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var header = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(shortcut, Dock.Right);
+        header.Children.Add(shortcut);
+        header.Children.Add(text);
+        var item = new MenuItem
         {
-            ForeColor = label == "TrayExit" ? ExitColor : TextColor,
-            Name = label,
-            ShowShortcutKeys = false
+            Style = (Style)FindResource("HistoryMenuItem"), Header = header, Foreground = exit ? ExitColor : (Brush)FindResource("Text"),
+            Icon = new ShapePath { Style = (Style)FindResource("Icon"), Data = (Geometry)FindResource(icon + "Icon"), Stroke = exit ? ExitColor : IconColor, Width = 16, Height = 16 }
         };
-        _commands.Add(label, item);
+        item.Click += (_, _) => action();
+        _commands.Add(label, (text, shortcut));
         Items.Add(item);
     }
 
-    internal void SetShortcut(string label, string shortcut)
+    internal void AddSeparator() => Items.Add(new Separator { Template = Divider, Focusable = false });
+
+    private static ControlTemplate CreateDivider()
     {
-        var item = _commands[label];
-        item.ShortcutKeyDisplayString = shortcut;
-        item.ShowShortcutKeys = shortcut.Length != 0;
+        var line = new FrameworkElementFactory(typeof(Border));
+        line.SetValue(HeightProperty, 1d);
+        line.SetValue(MarginProperty, new Thickness(8, 5, 8, 5));
+        line.SetValue(Border.BackgroundProperty, DividerColor);
+        var template = new ControlTemplate(typeof(Separator)) { VisualTree = line };
+        template.Seal();
+        return template;
     }
+
+    internal void SetShortcut(string label, string shortcut) => _commands[label].Shortcut.Text = shortcut;
 
     internal void UpdateLanguage()
     {
-        foreach (var (key, item) in _commands)
-            item.Text = UiText.Get(key);
+        foreach (var (key, command) in _commands)
+            command.Label.Text = UiText.Get(key);
     }
 
-    protected override void Dispose(bool disposing)
+    internal void ShowAtPointer()
     {
-        base.Dispose(disposing);
-        if (disposing)
-        {
-            foreach (var image in _images)
-                image.Dispose();
-            _menuFont.Dispose();
-            _brandFont.Dispose();
-        }
+        IsOpen = false;
+        IsOpen = true;
     }
 
-    private static Drawing.Bitmap CreateIcon(string key, Drawing.Color color)
+    private static SolidColorBrush Frozen(Color color)
     {
-        var geometry = (Geometry)Application.Current.FindResource(key + "Icon");
-        var visual = new DrawingVisual();
-        const int size = 20;
-        var bounds = geometry.Bounds;
-        var scale = (size - 4) / Math.Max(bounds.Width, bounds.Height);
-        var transform = new Matrix(scale, 0, 0, scale,
-            (size - bounds.Width * scale) / 2 - bounds.Left * scale,
-            (size - bounds.Height * scale) / 2 - bounds.Top * scale);
-        using (var context = visual.RenderOpen())
-        {
-            var brush = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
-            var pen = new Pen(brush, 1.7 / scale)
-            {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round,
-                LineJoin = PenLineJoin.Round
-            };
-            context.PushTransform(new MatrixTransform(transform));
-            context.DrawGeometry(null, pen, geometry);
-        }
-        var image = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
-        image.Render(visual);
-        using var png = new MemoryStream();
-        HistoryStore.EncodePng(png, image);
-        png.Position = 0;
-        using var bitmap = new Drawing.Bitmap(png);
-        return new Drawing.Bitmap(bitmap);
-    }
-
-    private sealed class FrameletTrayRenderer : Forms.ToolStripProfessionalRenderer
-    {
-        protected override void OnRenderToolStripBackground(Forms.ToolStripRenderEventArgs e)
-        {
-            using var brush = new Drawing.SolidBrush(Surface);
-            e.Graphics.FillRectangle(brush, e.AffectedBounds);
-        }
-
-        protected override void OnRenderImageMargin(Forms.ToolStripRenderEventArgs e)
-        {
-            // Icons and labels share the same uninterrupted background.
-        }
-
-        protected override void OnRenderToolStripBorder(Forms.ToolStripRenderEventArgs e)
-        {
-            var bounds = e.ToolStrip.ClientRectangle;
-            bounds.Width--;
-            bounds.Height--;
-            using var pen = new Drawing.Pen(Outline);
-            e.Graphics.DrawRectangle(pen, bounds);
-        }
-
-        protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
-        {
-            if (!e.Item.Selected || !e.Item.Enabled || e.ToolStrip is not { } strip)
-                return;
-            var inset = strip.LogicalToDeviceUnits(5);
-            var box = new Drawing.Rectangle(inset - e.Item.Bounds.Left, 1,
-                strip.ClientSize.Width - inset * 2, e.Item.Height - 2);
-            PaintRounded(e.Graphics, box, Hover, strip.LogicalToDeviceUnits(6));
-        }
-
-        protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
-        {
-            if (e.ToolStrip is not { } strip)
-                return;
-            using var pen = new Drawing.Pen(Outline);
-            var middle = e.Item.Height / 2;
-            var inset = strip.LogicalToDeviceUnits(10);
-            var left = inset - e.Item.Bounds.Left;
-            e.Graphics.DrawLine(pen, left, middle, left + strip.ClientSize.Width - inset * 2, middle);
-        }
-
-        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
-        {
-            e.TextColor = e.Item is Forms.ToolStripMenuItem { ShowShortcutKeys: true } item
-                && e.Text == item.ShortcutKeyDisplayString ? Keyboard : e.Item.ForeColor;
-            base.OnRenderItemText(e);
-        }
-
-        private static void PaintRounded(Drawing.Graphics graphics, Drawing.Rectangle bounds, Drawing.Color color, int radius)
-        {
-            if (bounds.Width < radius * 2 || bounds.Height < radius * 2)
-                return;
-            using var path = new Drawing.Drawing2D.GraphicsPath();
-            var diameter = radius * 2;
-            path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
-            path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
-            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
-            path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-            using var fill = new Drawing.SolidBrush(color);
-            var old = graphics.SmoothingMode;
-            graphics.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            graphics.FillPath(fill, path);
-            graphics.SmoothingMode = old;
-        }
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 }

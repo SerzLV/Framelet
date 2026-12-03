@@ -5,7 +5,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -55,7 +54,7 @@ internal sealed class CaptureNotice : Window
         Dismiss();
         var point = region is { } bounds ? new Drawing.Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2)
             : CaptureService.CursorPosition;
-        _current = new CaptureNotice(Forms.Screen.FromPoint(point).WorkingArea);
+        _current = new CaptureNotice(Displays.FromPoint(point).WorkingArea);
         _current._message.Text = message;
         _current.Show();
         _current.Place();

@@ -35,6 +35,21 @@ public partial class App : Application
             new WindowInteropHelper(workspace).EnsureHandle();
         else
             workspace.Show();
+        _ = RemoveOldCopiesAsync();
+    }
+
+    private static async Task RemoveOldCopiesAsync()
+    {
+        // Wait until startup has finished, so cleanup does not slow it down.
+        await Task.Delay(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        try
+        {
+            BundleCleanup.RemoveOldCopies(AppContext.BaseDirectory, DateTime.UtcNow);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            System.Diagnostics.Trace.WriteLine(error);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)

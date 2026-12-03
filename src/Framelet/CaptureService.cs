@@ -4,7 +4,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -24,12 +23,12 @@ internal sealed record ScreenSnapshot(Drawing.Rectangle Bounds, BitmapSource Ima
 
 internal static class CaptureService
 {
-    internal static Drawing.Point CursorPosition => Forms.Cursor.Position;
+    internal static Drawing.Point CursorPosition => Displays.Cursor;
 
     internal static ScreenSnapshot[] CaptureDisplays()
     {
         var cursor = CursorPosition;
-        return Forms.Screen.AllScreens
+        return Displays.All
             .OrderByDescending(display => display.Bounds.Contains(cursor))
             .Select(display => new ScreenSnapshot(display.Bounds, Capture(display.Bounds)))
             .ToArray();
@@ -37,7 +36,7 @@ internal static class CaptureService
 
     internal static ScreenSnapshot CaptureCurrentDisplay()
     {
-        var bounds = Forms.Screen.FromPoint(CursorPosition).Bounds;
+        var bounds = Displays.FromPoint(CursorPosition).Bounds;
         return new ScreenSnapshot(bounds, Capture(bounds));
     }
 
@@ -53,7 +52,7 @@ internal static class CaptureService
             throw new UserFacingException("WindowBoundsFailure");
         }
 
-        bounds.Intersect(Forms.SystemInformation.VirtualScreen);
+        bounds.Intersect(Displays.VirtualScreen);
         if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             throw new UserFacingException("WindowOffscreen");

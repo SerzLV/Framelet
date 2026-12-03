@@ -5,7 +5,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -29,8 +28,8 @@ public partial class MainWindow
     private readonly ForegroundWindowTracker _foregroundTracker;
     private readonly PrintScreenShortcut _printScreen;
     private readonly Dictionary<int, int> _registered = [];
-    private Forms.NotifyIcon? _tray;
-    private Drawing.Icon? _trayIcon;
+    private TrayIcon? _tray;
+    private TrayMenu? _trayMenu;
     private HwndSource? _windowSource;
     private ScrollCaptureWindow? _scrollCapture;
     private volatile bool _captureInProgress;
@@ -74,9 +73,7 @@ public partial class MainWindow
         _printScreen.Dispose();
         UnregisterHotkeys();
         _windowSource?.RemoveHook(WindowMessage);
-        _tray?.ContextMenuStrip?.Dispose();
         _tray?.Dispose();
-        _trayIcon?.Dispose();
     }
 
     private void CreateTray()
@@ -85,24 +82,20 @@ public partial class MainWindow
         if (iconResource is null)
             return;
 
-        using (var stream = iconResource.Stream)
-        using (var loadedIcon = new Drawing.Icon(stream))
-            _trayIcon = (Drawing.Icon)loadedIcon.Clone();
-
-        var menu = new TrayMenu(_trayIcon);
-        menu.AddCommand("TrayOpen", "Launch", (_, _) => Dispatcher.Invoke(ShowWorkspace));
-        menu.AddCommand("OpenLastCapture", "Launch", (_, _) => RequestOpenLastCapture());
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.AddCommand("CaptureQuickClipboard", "Crop", async (_, _) => await CaptureAsync(CaptureMode.QuickClipboard));
-        menu.AddCommand("CaptureRegion", "Pen", async (_, _) => await CaptureAsync(CaptureMode.Region));
-        menu.AddCommand("CaptureScreen", "Screen", async (_, _) => await CaptureAsync(CaptureMode.Screen));
-        menu.AddCommand("CaptureWindow", "Window", async (_, _) => await CaptureAsync(CaptureMode.Window));
-        menu.AddCommand("CaptureDelayed", "Timer", async (_, _) => await CaptureAsync(CaptureMode.Delayed));
-        menu.AddCommand("CaptureScrolling", "Scroll", async (_, _) => await CaptureAsync(CaptureMode.Scrolling));
-        menu.AddCommand("CaptureText", "Ocr", async (_, _) => await CaptureAsync(CaptureMode.Text));
-        menu.AddCommand("CaptureRepeat", "Repeat", async (_, _) => await CaptureAsync(CaptureMode.Repeat));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.AddCommand("TrayExit", "Power", async (_, _) => await RunOperation(async () =>
+        var menu = new TrayMenu();
+        menu.AddCommand("TrayOpen", "Launch", ShowWorkspace);
+        menu.AddCommand("OpenLastCapture", "Launch", RequestOpenLastCapture);
+        menu.AddSeparator();
+        menu.AddCommand("CaptureQuickClipboard", "Crop", () => _ = CaptureAsync(CaptureMode.QuickClipboard));
+        menu.AddCommand("CaptureRegion", "Pen", () => _ = CaptureAsync(CaptureMode.Region));
+        menu.AddCommand("CaptureScreen", "Screen", () => _ = CaptureAsync(CaptureMode.Screen));
+        menu.AddCommand("CaptureWindow", "Window", () => _ = CaptureAsync(CaptureMode.Window));
+        menu.AddCommand("CaptureDelayed", "Timer", () => _ = CaptureAsync(CaptureMode.Delayed));
+        menu.AddCommand("CaptureScrolling", "Scroll", () => _ = CaptureAsync(CaptureMode.Scrolling));
+        menu.AddCommand("CaptureText", "Ocr", () => _ = CaptureAsync(CaptureMode.Text));
+        menu.AddCommand("CaptureRepeat", "Repeat", () => _ = CaptureAsync(CaptureMode.Repeat));
+        menu.AddSeparator();
+        menu.AddCommand("TrayExit", "Power", () => _ = RunOperation(async () =>
         {
             if (!await SaveBeforeLeavingAsync())
             {
@@ -113,18 +106,17 @@ public partial class MainWindow
             Close();
         }));
 
-        _tray = new Forms.NotifyIcon { Icon = _trayIcon, Text = "Framelet", ContextMenuStrip = menu, Visible = true };
+        using (var stream = iconResource.Stream)
+            _tray = new TrayIcon(stream, "Framelet");
+        _trayMenu = menu;
         UpdateTrayShortcuts();
-        _tray.MouseClick += (_, e) =>
-        {
-            if (e.Button == Forms.MouseButtons.Left)
-                ShowWorkspace();
-        };
+        _tray.Clicked += ShowWorkspace;
+        _tray.MenuRequested += menu.ShowAtPointer;
     }
 
     private void UpdateTrayShortcuts()
     {
-        if (_tray?.ContextMenuStrip is not TrayMenu menu)
+        if (_trayMenu is not { } menu)
             return;
 
         foreach (var shortcut in Shortcuts)

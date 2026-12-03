@@ -4,15 +4,14 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Framelet;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 internal static partial class Program
 {
     private static void PinnedCaptureUsesConnectedDisplays(Application app)
     {
         const int width = 160, height = 100;
-        var screens = Forms.Screen.AllScreens;
-        var area = Forms.Screen.PrimaryScreen!.WorkingArea;
+        var screens = Displays.All;
+        var area = Displays.Primary.WorkingArea;
         var owner = new Window
         {
             WindowStartupLocation = WindowStartupLocation.Manual,

@@ -5,10 +5,7 @@
     <Version>1.3.0</Version>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- WPF sets the process DPI mode in its manifest. WinForms only supplies the tray icon and monitor bounds. -->
-    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Framelet.ico</ApplicationIcon>
     <IncludeAllContentForSelfExtract Condition="'$(PublishSingleFile)' == 'true'">true</IncludeAllContentForSelfExtract>
@@ -28,6 +25,12 @@
   <ItemGroup Condition="'$(FrameletReleaseLicenses)' != ''">
     <Content Include="$(FrameletReleaseLicenses)\*" Link="licenses\%(Filename)%(Extension)" CopyToPublishDirectory="Always" />
   </ItemGroup>
+  <!-- Framelet ships only for x64, so the 32-bit OCR libraries from the Tesseract package are not needed. -->
+  <Target Name="SkipX86OcrLibraries" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <None Remove="@(None)" Condition="$([System.String]::Copy('%(None.Link)').StartsWith('x86'))" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <PackageReference Include="libphonenumber-csharp" Version="9.0.43" />
     <PackageReference Include="Tesseract" Version="5.2.0" />

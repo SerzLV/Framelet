@@ -7,7 +7,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -54,7 +53,7 @@ internal static class AuxiliaryWindows
                 CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 0, 12, 0), Child = content
             }
         };
-        var area = Forms.Screen.FromPoint(CaptureService.CursorPosition).WorkingArea;
+        var area = Displays.FromPoint(CaptureService.CursorPosition).WorkingArea;
         window.Left = area.Left;
         window.Top = area.Top;
         window.SourceInitialized += (_, _) =>
@@ -106,7 +105,7 @@ internal static class AuxiliaryWindows
         if (origin is { } point)
         {
             var bounds = new Drawing.Rectangle(point, new Drawing.Size(image.PixelWidth, image.PixelHeight));
-            if (Forms.Screen.AllScreens.Any(screen => screen.Bounds.IntersectsWith(bounds)))
+            if (Displays.All.Any(screen => screen.Bounds.IntersectsWith(bounds)))
                 return ShowPinAtOriginalSize(image, point);
         }
 
@@ -129,7 +128,7 @@ internal static class AuxiliaryWindows
             var position = owner.PointToScreen(new Point(Math.Max(0, owner.ActualWidth - window.Width - 65), 102));
             anchor = new Drawing.Point((int)position.X, (int)position.Y);
         }
-        var area = Forms.Screen.FromPoint(anchor).WorkingArea;
+        var area = Displays.FromPoint(anchor).WorkingArea;
         window.SourceInitialized += (_, _) =>
         {
             const uint keepSizeAndActivation = 0x0001 | 0x0004 | 0x0010;

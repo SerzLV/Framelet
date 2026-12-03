@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace Framelet;
 
@@ -43,7 +42,7 @@ internal sealed class ScrollWheelTarget
             return null;
 
         var visible = Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
-        visible.Intersect(Forms.Screen.FromRectangle(selection).Bounds);
+        visible.Intersect(Displays.FromRectangle(selection).Bounds);
         return visible;
     }
 
@@ -151,14 +150,14 @@ internal sealed class ScrollWheelTarget
 
     private static async Task<bool> SendWheelAsync(Drawing.Point point)
     {
-        var desktop = Forms.SystemInformation.VirtualScreen;
-        var original = Forms.Cursor.Position;
+        var desktop = Displays.VirtualScreen;
+        var original = Displays.Cursor;
         var sent = SendWheel(point, desktop);
         if (original != point)
         {
             // Some controls resolve the wheel target from the current pointer when processing the message.
             await Task.Delay(55);
-            if (Forms.Cursor.Position == point)
+            if (Displays.Cursor == point)
                 Native.SetCursorPos(original.X, original.Y);
         }
         return sent;

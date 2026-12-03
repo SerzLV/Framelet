@@ -56,6 +56,7 @@ public partial class MainWindow
     private IReadOnlyList<HistoryItem>? _historyCardSource;
     private int _historyCardStart;
     private bool _historyLayoutPending;
+    private readonly DispatcherTimer _thumbnailRelease = new() { Interval = TimeSpan.FromMinutes(1) };
 
     private void HistoryCardsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -181,6 +182,19 @@ public partial class MainWindow
         if (_thumbnailRequests.Remove(image, out var request))
             request.Cancel();
         image.Source = null;
+    }
+
+    /// <summary>Frees the thumbnails while Framelet stays in the tray. They load again when the window opens.</summary>
+    private void ReleaseThumbnails()
+    {
+        if (IsVisible)
+            return;
+        foreach (var request in _thumbnailRequests.Values)
+            request.Cancel();
+        _historyCards.Clear();
+        _historyCardSource = null;
+        _historyThumbnails.Clear();
+        _thumbnailOrder.Clear();
     }
 
     private void RemoveOldThumbnails()

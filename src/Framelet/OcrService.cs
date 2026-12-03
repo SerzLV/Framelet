@@ -26,6 +26,9 @@ internal static partial class OcrService
     private static TesseractEngine? _engine;
     private static string? _engineLanguages;
     private static volatile bool _shuttingDown;
+    // The engine holds about 50 MB. Framelet keeps it between scans and releases it when OCR is not used.
+    private static readonly TimeSpan EngineIdleTime = TimeSpan.FromMinutes(2);
+    private static readonly Timer EngineRelease = new(_ => ReleaseResources());
 
     internal static string AutomaticLanguages => _automaticLanguages;
     internal static void ConfigureAutomaticLanguages(IEnumerable<string>? codes) =>
@@ -84,6 +87,8 @@ internal static partial class OcrService
             Worker.Release();
             if (_shuttingDown)
                 ReleaseResources();
+            else
+                EngineRelease.Change(EngineIdleTime, Timeout.InfiniteTimeSpan);
         }
     }
 

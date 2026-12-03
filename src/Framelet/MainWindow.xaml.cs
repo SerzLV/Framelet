@@ -62,6 +62,11 @@ public partial class MainWindow : Window
         StrokeSize.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler((_, _) => EditorImage.CompleteStrokeAdjustment()));
         _editSaveTimer.Tick += EditSaveTimer_Tick;
         _historyDragScrollTimer.Tick += HistoryDragScroll_Tick;
+        _thumbnailRelease.Tick += (_, _) =>
+        {
+            _thumbnailRelease.Stop();
+            ReleaseThumbnails();
+        };
         SelectTool(EditorTool.Arrow);
         InitializeAppearance();
         EditorChanged();
@@ -75,6 +80,7 @@ public partial class MainWindow : Window
         {
             if (IsVisible)
             {
+                _thumbnailRelease.Stop();
                 _workspaceWasShown = true;
                 _ = EnsureHistoryLoadedAsync();
             }
@@ -82,6 +88,8 @@ public partial class MainWindow : Window
             {
                 CancelHistoryConfirmation();
                 SaveAppearance();
+                // A capture hides the window for a moment, so the thumbnails stay until it has been hidden for a while.
+                _thumbnailRelease.Start();
             }
         };
     }
@@ -122,6 +130,7 @@ public partial class MainWindow : Window
         _appearanceSaveTimer.Stop();
         _editSaveTimer.Stop();
         _backgroundIndexTimer.Stop();
+        _thumbnailRelease.Stop();
         _historyIndexRequest?.Cancel();
         FinishHistoryGesture(cancel: true);
         DetachCaptureCommands();
@@ -856,8 +865,7 @@ public partial class MainWindow : Window
         UpdateOcrLanguageLabel();
         if (OcrSettingsPage.IsVisible)
             RefreshOcrModels();
-        if (_tray?.ContextMenuStrip is TrayMenu menu)
-            menu.UpdateLanguage();
+        _trayMenu?.UpdateLanguage();
         Report(UiText.Get(EditorView.Visibility == Visibility.Visible ? "CaptureReady" : "Ready"));
     }
 
