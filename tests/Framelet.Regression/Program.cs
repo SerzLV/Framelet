@@ -29,6 +29,8 @@ internal static partial class Program
             OcrTemplatesFindLabelledValues(directory.FullName);
             OcrReadsGroupedIbanBelowItsLabel();
             OcrFindsNamesForRedaction();
+            AutoOcrChecksWordsAgainstTheirLine();
+            AutoOcrReadsLatinNumberSigns();
             OcrTablesKeepRowsColumnsAndNumbers();
             OcrTablesUseRulesAndReconcileReadings();
             QrCodesAreReadAndLocated();

@@ -50,7 +50,8 @@ internal static partial class OcrService
     internal static Task<OcrTable?> RecognizeTableAsync(BitmapSource image, string language, CancellationToken token)
     {
         var languages = language == AutomaticMode ? AutomaticLanguages : language;
-        return UseEngineAsync(languages, engine => RecognizeTable(engine, image, token), token);
+        var automatic = language == AutomaticMode && languages.Contains('+');
+        return UseEngineAsync(languages, engine => RecognizeTable(engine, image, automatic, token), token);
     }
 
     internal static async Task<string> RecognizeTextAsync(BitmapSource image, string automaticLanguages, CancellationToken token)
@@ -152,15 +153,15 @@ internal static partial class OcrService
         using var pix = OcrInput.Create(input);
         var scaleX = (double)image.PixelWidth / pix.Width;
         var scaleY = (double)image.PixelHeight / pix.Height;
-        var layout = ReadLayout(engine, pix, PageSegMode.Auto, scaleX, scaleY, includeWords);
+        var layout = ReadLayout(engine, pix, PageSegMode.Auto, scaleX, scaleY, includeWords, automatic);
         if (layout.RawText.Length == 0)
-            layout = ReadLayout(engine, pix, PageSegMode.SparseText, scaleX, scaleY, includeWords);
+            layout = ReadLayout(engine, pix, PageSegMode.SparseText, scaleX, scaleY, includeWords, automatic);
 
         token.ThrowIfCancellationRequested();
         return layout;
     }
 
-    private static OcrTable? RecognizeTable(TesseractEngine engine, BitmapSource image, CancellationToken token)
+    private static OcrTable? RecognizeTable(TesseractEngine engine, BitmapSource image, bool automatic, CancellationToken token)
     {
         var table = TableImage.Create(image);
         token.ThrowIfCancellationRequested();
@@ -180,7 +181,9 @@ internal static partial class OcrService
             var padded = AddMargin(source, margin);
             var scale = Math.Clamp(4700d / Math.Max(padded.PixelWidth, padded.PixelHeight), 0.1, 2.5);
             using var pix = OcrInput.Create(new TransformedBitmap(padded, new ScaleTransform(scale, scale)));
-            var layout = ReadLayout(engine, pix, mode, (double)padded.PixelWidth / pix.Width, (double)padded.PixelHeight / pix.Height, includeWords: true);
+            // Each row of the block reading is a line, so a header like "No." is checked against its row.
+            var layout = ReadLayout(engine, pix, mode, (double)padded.PixelWidth / pix.Width, (double)padded.PixelHeight / pix.Height,
+                includeWords: true, checkScripts: automatic && mode == PageSegMode.SingleBlock);
             return layout with { Words = layout.Words.Select(word => word with { Bounds = Rect.Offset(word.Bounds, -margin, -margin) }).ToArray() };
         }
     }
@@ -331,34 +334,43 @@ internal static partial class OcrService
     }
 
     private static OcrLayout ReadLayout(TesseractEngine engine, Pix image, PageSegMode segmentation,
-        double scaleX, double scaleY, bool includeWords)
+        double scaleX, double scaleY, bool includeWords, bool checkScripts = false)
     {
-        using var page = engine.Process(image, segmentation);
-        var text = page.GetText().Trim();
-        if (text.Length == 0 || !includeWords)
-            return new OcrLayout(text, []);
-
-        using var iterator = page.GetIterator();
-        iterator.Begin();
-        var words = new List<OcrWord>();
-        var line = 0;
-        var textOffset = 0;
-        do
+        string text;
+        var words = new List<OcrScripts.Word>();
+        using (var page = engine.Process(image, segmentation))
         {
-            if (iterator.IsAtBeginningOf(PageIteratorLevel.TextLine))
-                line++;
-            var word = iterator.GetText(PageIteratorLevel.Word)?.Trim();
-            if (string.IsNullOrEmpty(word))
-                continue;
+            text = page.GetText().Trim();
+            if (text.Length == 0 || !includeWords && !checkScripts)
+                return new OcrLayout(text, []);
 
-            var offset = text.IndexOf(word, textOffset, StringComparison.Ordinal);
-            if (offset >= 0)
-                textOffset = offset + word.Length;
-            if (iterator.TryGetBoundingBox(PageIteratorLevel.Word, out var box) && box.Width > 0 && box.Height > 0)
-                words.Add(new OcrWord(word, new System.Windows.Rect(box.X1 * scaleX, box.Y1 * scaleY,
-                    box.Width * scaleX, box.Height * scaleY), line, offset));
-        } while (iterator.Next(PageIteratorLevel.Word));
-        return new OcrLayout(text, words);
+            using var iterator = page.GetIterator();
+            iterator.Begin();
+            var line = 0;
+            var textOffset = 0;
+            do
+            {
+                if (iterator.IsAtBeginningOf(PageIteratorLevel.TextLine))
+                    line++;
+                var word = iterator.GetText(PageIteratorLevel.Word)?.Trim();
+                if (string.IsNullOrEmpty(word))
+                    continue;
+
+                var offset = text.IndexOf(word, textOffset, StringComparison.Ordinal);
+                if (offset >= 0)
+                    textOffset = offset + word.Length;
+                if (iterator.TryGetBoundingBox(PageIteratorLevel.Word, out var box) && box.Width > 0 && box.Height > 0)
+                    words.Add(new OcrScripts.Word(word, box, line, offset, iterator.GetConfidence(PageIteratorLevel.Word)));
+            } while (iterator.Next(PageIteratorLevel.Word));
+        }
+
+        // A page can be read again only after the first result is released.
+        if (checkScripts)
+            text = OcrScripts.Check(engine, image, text, words);
+        return new OcrLayout(text, includeWords
+            ? [.. words.Select(word => new OcrWord(word.Text, new System.Windows.Rect(word.Box.X1 * scaleX, word.Box.Y1 * scaleY,
+                word.Box.Width * scaleX, word.Box.Height * scaleY), word.Line, word.Offset))]
+            : []);
     }
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}_])(?<bullet>^[©®*][ \t]*)?(?<keys>(?:(?:Ctrl|Control|[CС]Ш|Alt|Shift|Win|Windows|Cmd|Command|Option|Meta)[ \t]*\+[ \t]*)+(?:F(?:2[0-4]|1[0-9]|[1-9])|Enter|Escape|Esc|Space|Tab|Backspace|Delete|Home|End|Print[ \t]*Screen|PrtSc|[A-ZАВСЕНКМОРТХУ0-9]))(?<joined>и(?=[ \t]+\p{IsCyrillic}))?(?![\p{L}\p{N}_])(?:[ \t]*(?<dash>[—–])[ \t]*)?",

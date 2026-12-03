@@ -92,10 +92,8 @@ internal static partial class Program
             DrawLine(drawing, "Total: EUR 124.50", 20, 105);
         });
         var item = store.Put(store.CreateEntryPath(), invoice);
-        string text;
-        OcrService.ConfigureAutomaticLanguages(["eng"]);
-        try { text = store.ReadHistoryTextAsync(item.FilePath, default).GetAwaiter().GetResult(); }
-        finally { OcrService.ConfigureAutomaticLanguages(null); }
+        // Auto mode reads Russian, Latvian and English, and must still keep "No." in Latin.
+        var text = store.ReadHistoryTextAsync(item.FilePath, default).GetAwaiter().GetResult();
         var fields = HistoryFieldExport.Find(text, "LV", templates);
         Require(fields.Any(field => field.TemplateName == InvoiceTemplate.Name && field.Value == "INV-2026/014")
             && fields.Any(field => field.Kind == ContactKind.TotalAmount) && fields.Any(field => field.Kind == ContactKind.Email),
