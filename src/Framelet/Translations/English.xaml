@@ -92,6 +92,15 @@
     <sys:String x:Key="Ui.StartupWithWindows">Start with Windows</sys:String>
     <sys:String x:Key="Ui.StartupHint">Framelet opens in the system tray when you sign in.</sys:String>
     <sys:String x:Key="Ui.StartupError">Could not change the Windows startup setting.</sys:String>
+    <sys:String x:Key="Ui.CheckUpdates">Check for updates</sys:String>
+    <sys:String x:Key="Ui.CheckUpdatesHint">Framelet looks up the latest release on GitHub a minute after it starts and then once a day. Screenshots and personal data are not sent.</sys:String>
+    <sys:String x:Key="Ui.UpdateCheckNow">Check now</sys:String>
+    <sys:String x:Key="Ui.UpdateChecking">Checking…</sys:String>
+    <sys:String x:Key="Ui.UpdateLatest">You have the latest version.</sys:String>
+    <sys:String x:Key="Ui.UpdateAvailable">Framelet {0} is available.</sys:String>
+    <sys:String x:Key="Ui.UpdateOpenRelease">Open release</sys:String>
+    <sys:String x:Key="Ui.UpdateFailed">Could not check for updates. Check the internet connection.</sys:String>
+    <sys:String x:Key="Ui.UpdateOpenFailed">Could not open the release page.</sys:String>
     <sys:String x:Key="Ui.StorageFolderTitle">Screenshot folder</sys:String>
     <sys:String x:Key="Ui.ChooseStorageFolder">Choose folder</sys:String>
     <sys:String x:Key="Ui.ResetStorageFolder">Use default</sys:String>

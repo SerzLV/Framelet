@@ -22,7 +22,13 @@
                         <TextBlock Text="Framelet" FontSize="20" FontWeight="Bold" Margin="9,-2,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Settings}" AutomationProperties.Name="{DynamicResource Ui.Settings}"><Path Style="{StaticResource Icon}" Data="{StaticResource SettingsIcon}" Width="16" Height="16"/></Button>
+                        <Button Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Settings}" AutomationProperties.Name="{DynamicResource Ui.Settings}">
+                            <Grid>
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource SettingsIcon}" Width="16" Height="16"/>
+                                <Ellipse x:Name="UpdateBadge" Width="7" Height="7" Fill="{StaticResource Accent}" Visibility="Collapsed"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0" IsHitTestVisible="False"/>
+                            </Grid>
+                        </Button>
                         <Border Width="1" Height="19" Background="{StaticResource Stroke}" Margin="7,0"/>
                         <Button Style="{StaticResource WindowButton}" Click="Minimize_Click" ToolTip="{DynamicResource Ui.Minimize}" AutomationProperties.Name="{DynamicResource Ui.Minimize}">
                             <Border Width="10" Height="1" Background="{StaticResource Muted}"/>
@@ -958,6 +964,14 @@
                         <Border Height="1" Background="{StaticResource Stroke}" Margin="0,0,0,15"/>
                         <CheckBox x:Name="StartupSetting" Content="{DynamicResource Ui.StartupWithWindows}" Margin="0,0,0,7" Click="StartupSetting_Click"/>
                         <TextBlock Text="{DynamicResource Ui.StartupHint}" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}"/>
+                        <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
+                        <CheckBox x:Name="UpdateSetting" Content="{DynamicResource Ui.CheckUpdates}" Margin="0,0,0,7" Click="UpdateSetting_Click"/>
+                        <TextBlock Text="{DynamicResource Ui.CheckUpdatesHint}" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}"/>
+                        <DockPanel Margin="0,9,0,0">
+                            <Button x:Name="UpdateAction" DockPanel.Dock="Right" Padding="9,5" Margin="10,0,0,0" Click="UpdateAction_Click"/>
+                            <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
+                                       Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
                         <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
                         <CheckBox x:Name="HotkeysSetting" Content="{DynamicResource Ui.Hotkeys}" Margin="0,0,0,7" Click="Preferences_Click"/>
                         <TextBlock x:Name="HotkeysInfo" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}" LineHeight="19"/>

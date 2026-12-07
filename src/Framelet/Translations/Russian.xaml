@@ -92,6 +92,15 @@
     <sys:String x:Key="Ui.StartupWithWindows">Запускать с Windows</sys:String>
     <sys:String x:Key="Ui.StartupHint">Framelet откроется в трее при входе в систему.</sys:String>
     <sys:String x:Key="Ui.StartupError">Не удалось изменить автозапуск с Windows.</sys:String>
+    <sys:String x:Key="Ui.CheckUpdates">Проверять обновления</sys:String>
+    <sys:String x:Key="Ui.CheckUpdatesHint">Framelet через минуту после запуска и затем раз в сутки смотрит последний релиз на GitHub. Скриншоты и личные данные не отправляются.</sys:String>
+    <sys:String x:Key="Ui.UpdateCheckNow">Проверить сейчас</sys:String>
+    <sys:String x:Key="Ui.UpdateChecking">Проверяю…</sys:String>
+    <sys:String x:Key="Ui.UpdateLatest">У вас последняя версия.</sys:String>
+    <sys:String x:Key="Ui.UpdateAvailable">Доступна Framelet {0}.</sys:String>
+    <sys:String x:Key="Ui.UpdateOpenRelease">Открыть релиз</sys:String>
+    <sys:String x:Key="Ui.UpdateFailed">Не удалось проверить обновления. Проверьте подключение к интернету.</sys:String>
+    <sys:String x:Key="Ui.UpdateOpenFailed">Не удалось открыть страницу релиза.</sys:String>
     <sys:String x:Key="Ui.StorageFolderTitle">Папка снимков</sys:String>
     <sys:String x:Key="Ui.ChooseStorageFolder">Выбрать папку</sys:String>
     <sys:String x:Key="Ui.ResetStorageFolder">По умолчанию</sys:String>

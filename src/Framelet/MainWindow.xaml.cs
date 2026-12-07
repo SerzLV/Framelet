@@ -36,6 +36,8 @@ public partial class MainWindow : Window
 
     public MainWindow() : this(new HistoryStore(), ((App)Application.Current).InitialForeground)
     {
+        // Only the running app asks GitHub for updates; windows built in tests stay offline.
+        ScheduleUpdateChecks();
     }
 
     internal MainWindow(HistoryStore history, IntPtr initialForeground)
@@ -69,6 +71,7 @@ public partial class MainWindow : Window
         };
         SelectTool(EditorTool.Arrow);
         InitializeAppearance();
+        InitializeUpdates();
         EditorChanged();
 
         SourceInitialized += (_, _) =>
@@ -863,6 +866,7 @@ public partial class MainWindow : Window
         RefreshHistory(_recent);
         RefreshOcrContactLabels();
         UpdateOcrLanguageLabel();
+        RefreshUpdateStatus();
         if (OcrSettingsPage.IsVisible)
             RefreshOcrModels();
         _trayMenu?.UpdateLanguage();

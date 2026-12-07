@@ -24,6 +24,7 @@ internal static partial class Program
             OcrCacheTracksImageChanges(directory.FullName);
             DrawingPreferencesRememberColorAndStroke(directory.FullName);
             LanguageFollowsSystem();
+            UpdatesCompareReleaseVersions(directory.FullName);
             OcrDistinguishesYearsFromPhones();
             OcrFieldsKeepTheirImageRegions();
             OcrTemplatesFindLabelledValues(directory.FullName);
@@ -74,6 +75,7 @@ internal static partial class Program
                 HistoryFiltersUpdateTheList(directory.FullName);
                 TrayMenuUsesTheAppStyle();
                 OcrSettingsSwitchTabsAndSaveAutoLanguages(directory.FullName);
+                UpdateSettingsCanBeTurnedOff(directory.FullName);
             }
             finally
             {
