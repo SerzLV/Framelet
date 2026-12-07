@@ -71,7 +71,7 @@ Type a phrase you remember into history search, such as `Design review`. Framele
 | **Screenshot history** | Search by name or recognized text, rename or copy an entry, recycle groups of screenshots, or export their fields to CSV. Reopen saved screenshots with editable annotations and up to ten undo steps. |
 | **System tray** | Start Framelet with Windows, capture from the tray, and reopen the latest screenshot. Set a shortcut to show or hide Framelet. The app remembers your language, window size, and four most recent annotation colors. |
 
-The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 1.3.1 release notes](https://github.com/SerzLV/Framelet/releases/tag/v1.3.1)
+The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 1.3.2 release notes](https://github.com/SerzLV/Framelet/releases/tag/v1.3.2)
 
 <details>
 <summary>Editor and history screenshots</summary>
