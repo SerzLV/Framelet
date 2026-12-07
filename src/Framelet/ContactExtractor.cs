@@ -37,8 +37,25 @@ internal static partial class ContactExtractor
     internal static IReadOnlyList<ContactMatch> Find(string text, string region)
     {
         var contacts = new List<ContactMatch>();
+        // OCR often reads the @ sign as "(2", "(@" or "©", and a dot between initials as a comma.
+        foreach (Match email in MisreadEmail().Matches(text))
+        {
+            var user = email.Groups["user"].Value;
+            if (user.Contains(',') && !user.Contains('.'))
+                continue;
+            var value = user.Replace(',', '.') + "@" + email.Groups["domain"].Value;
+            Add(ContactKind.Email, value, value.ToLowerInvariant(), email.Index, email.Length);
+        }
+        // A narrow column can wrap an address after the @ sign: "isabella@m" and "ail.com".
+        foreach (Match email in WrappedEmail().Matches(text))
+        {
+            var value = email.Groups["user"].Value + "@" + email.Groups["host"].Value + email.Groups["rest"].Value;
+            if (!contacts.Any(contact => contact.Start < email.Index + email.Length && email.Index < contact.Start + contact.Length))
+                Add(ContactKind.Email, value, value.ToLowerInvariant(), email.Index, email.Length);
+        }
         foreach (Match email in EmailPattern().Matches(text))
-            Add(ContactKind.Email, email.Value, email.Value.ToLowerInvariant(), email.Index, email.Length);
+            if (!contacts.Any(contact => contact.Start < email.Index + email.Length && email.Index < contact.Start + contact.Length))
+                Add(ContactKind.Email, email.Value, email.Value.ToLowerInvariant(), email.Index, email.Length);
 
         var normalized = PhonePunctuation().Replace(text, match =>
             match.Value[0] is '\u00A0' or '\u2007' or '\u202F' ? " " : match.Value[0] == '\uFF0B' ? "+" : "-");
@@ -99,6 +116,14 @@ internal static partial class ContactExtractor
         {
             var value = url.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']');
             Add(ContactKind.Link, value, value.ToLowerInvariant(), url.Index, value.Length);
+        }
+        // Sites written without www, like linkedin.com/in/name. OCR sometimes puts a space next to the dot.
+        foreach (Match site in SitePattern().Matches(text))
+        {
+            if (contacts.Any(contact => contact.Start < site.Index + site.Length && site.Index < contact.Start + contact.Length))
+                continue;
+            var value = site.Value.Replace(" ", "").TrimEnd('.', ',', ';', ':', '!', '?', ')', ']');
+            Add(ContactKind.Link, value, value.ToLowerInvariant(), site.Index, site.Length);
         }
 
         return contacts;
@@ -203,6 +228,12 @@ internal static partial class ContactExtractor
                     }
                 }
             }
+            else if (PostalLine().IsMatch(line))
+            {
+                // A city with its postal code is an address on its own, as in "Winston-Salem, NC 27101".
+                yield return new ContactMatch(new RecognizedContact(ContactKind.Address, line), line.ToLowerInvariant(), offset, line.Length);
+                continue;
+            }
             else if (!LooksLikeStreet(line))
                 continue;
 
@@ -275,7 +306,7 @@ internal static partial class ContactExtractor
     [GeneratedRegex(@"(?<!\p{L})(?:ул\.|улица\b|проспект\b|пр-т\b|пер\.|переулок\b|наб\.|набережная\b|шоссе\b|бульвар\b|бул\.|площадь\b|пл\.|\biela\b|\bbulv[āa]ris\b|\bgatve\b|\bprospekts\b|\blaukums\b)[^0-9;]{0,65}\b\d{1,5}[\p{L}]?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
     private static partial Regex StreetBeforeNumber();
 
-    [GeneratedRegex(@"^(?:[\p{L}][\p{L}\p{M} .’-]{1,48},?[ \t]+(?:[A-Z]{2}[ \t]+\d{5}(?:-\d{4})?|LV[ -]\d{4}|[A-Z]{1,2}\d[A-Z\d]?[ \t]+\d[A-Z]{2})|\d{6},?[ \t]+(?:г\.[ \t]*)?[\p{L}][\p{L}\p{M} .’-]{1,48})(?:,?[ \t]+(?:USA|UK|Latvia|Латвия|Россия|Russia))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
+    [GeneratedRegex(@"^(?:[\p{L}][\p{L}\p{M} .’-]{1,48}(?:,[ \t]*[\p{L}][\p{L}\p{M} .’-]{1,48})?,?[ \t]+(?:[A-Z]{2}[ \t]+\d{5}(?:-\d{4})?|LV[ -]\d{4}|[A-Z]{1,2}\d[A-Z\d]?[ \t]+\d[A-Z]{2})|\d{6},?[ \t]+(?:г\.[ \t]*)?[\p{L}][\p{L}\p{M} .’-]{1,48})(?:,?[ \t]+(?:USA|UK|Latvia|Латвия|Россия|Russia))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
     private static partial Regex PostalLine();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}](?:[\p{L}\p{N}._%+\-]*[\p{L}\p{N}])?@(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+(?:[\p{L}]{2,}|xn--[a-z0-9\-]+)(?![\p{L}\p{N}\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
@@ -283,4 +314,14 @@ internal static partial class ContactExtractor
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}@])(?:https?://|www\.)[\p{L}\p{N}][^\s<>""«»]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
     private static partial Regex UrlPattern();
+
+    // A space next to the dot is accepted only with a path, so "the .NET SDK" is not a site. "README.ru.md" is a file.
+    [GeneratedRegex(@"(?<![\p{L}\p{N}@./\-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.(?:com|org|net|io|co|me|info|dev|app|ai|edu|gov|eu|lv|lt|ee|ru|ua|by|kz|de|uk|us)(?:/[^\s<>""«»]*)?|(?: \.|\. )(?:com|org|net|io|co|me|info|dev|app|ai|edu|gov|eu|lv|lt|ee|ru|ua|by|kz|de|uk|us)/[^\s<>""«»]+)(?!\.?[\p{L}\p{N}@\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
+    private static partial Regex SitePattern();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}._%+\-])(?<user>[\p{L}\p{N}](?:[\p{L}\p{N}._%+\-,]*[\p{L}\p{N}])?)(?:@|\(2|\(@\)?|\(a\)|©|®)(?<domain>(?:[\p{L}\p{N}](?:[\p{L}\p{N}\-]*[\p{L}\p{N}])?\.)+[a-z]{2,})(?![\p{L}\p{N}\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
+    private static partial Regex MisreadEmail();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}._%+\-])(?<user>[\p{L}\p{N}](?:[\p{L}\p{N}._%+\-]*[\p{L}\p{N}])?)@(?<host>[\p{L}\p{N}][\p{L}\p{N}\-]*)[ \t]*\r?\n[ \t]*(?<rest>[\p{L}\p{N}\-]*(?:\.[\p{L}\p{N}\-]+)*\.[a-z]{2,})(?![\p{L}\p{N}\-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 250)]
+    private static partial Regex WrappedEmail();
 }

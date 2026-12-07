@@ -31,6 +31,10 @@ internal static partial class Program
             OcrFindsNamesForRedaction();
             AutoOcrChecksWordsAgainstTheirLine();
             AutoOcrReadsLatinNumberSigns();
+            OcrRepairsContactsReadBadly();
+            OcrSeparatesColumnsAndFindsHeadingNames();
+            OcrRemovesIconsBeforeMenuItems();
+            OcrReadsLightTextOnDarkPanels();
             OcrTablesKeepRowsColumnsAndNumbers();
             OcrTablesUseRulesAndReconcileReadings();
             QrCodesAreReadAndLocated();

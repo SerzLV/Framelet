@@ -105,6 +105,9 @@ internal static partial class OcrService
         try
         {
             engine.SetVariable("user_defined_dpi", "144");
+            // A local threshold keeps light grey text next to bold text and on tinted backgrounds.
+            engine.SetVariable("thresholding_method", 2);
+            engine.SetVariable("thresholding_kfactor", "0.2");
         }
         catch
         {
@@ -150,12 +153,14 @@ internal static partial class OcrService
         var input = scale == 1 ? image : new TransformedBitmap(image, new ScaleTransform(scale, scale));
         token.ThrowIfCancellationRequested();
 
+        // Sidebars, dark themes and coloured headers: Tesseract reads dark text on a light background best.
+        input = OcrInput.DarkOnLight(input);
         using var pix = OcrInput.Create(input);
         var scaleX = (double)image.PixelWidth / pix.Width;
         var scaleY = (double)image.PixelHeight / pix.Height;
-        var layout = ReadLayout(engine, pix, PageSegMode.Auto, scaleX, scaleY, includeWords, automatic);
+        var layout = ReadLayout(engine, pix, PageSegMode.Auto, scaleX, scaleY, includeWords, automatic, removeIcons: true);
         if (layout.RawText.Length == 0)
-            layout = ReadLayout(engine, pix, PageSegMode.SparseText, scaleX, scaleY, includeWords, automatic);
+            layout = ReadLayout(engine, pix, PageSegMode.SparseText, scaleX, scaleY, includeWords, automatic, removeIcons: true);
 
         token.ThrowIfCancellationRequested();
         return layout;
@@ -270,7 +275,7 @@ internal static partial class OcrService
 
     internal static (RecognizedContact[] Fields, Rect[] Redactions) ReadFields(OcrLayout layout, string region)
     {
-        var matches = FindFields(layout.RawText, region);
+        var matches = FindFields(SeparateColumns(layout), region).Concat(OcrLayoutFields.HeadingName(layout));
         var fields = new List<RecognizedContact>();
         var redactions = new HashSet<Rect>();
         foreach (var group in matches.GroupBy(match => (match.Contact.Kind, match.Identity)))
@@ -281,6 +286,29 @@ internal static partial class OcrService
                 redactions.UnionWith(regions);
         }
         return (fields.ToArray(), redactions.ToArray());
+    }
+
+    /// <summary>
+    /// The text with a line break between words far apart on one line, so fields in neighbouring columns stay apart.
+    /// Offsets do not change.
+    /// </summary>
+    internal static string SeparateColumns(OcrLayout layout)
+    {
+        var text = layout.RawText.ToCharArray();
+        foreach (var line in layout.Words.Where(word => word.Offset >= 0).GroupBy(word => word.Line))
+        {
+            var words = line.OrderBy(word => word.Offset).ToArray();
+            var height = words.Select(word => word.Bounds.Height).Order().ElementAt(words.Length / 2);
+            for (var index = 1; index < words.Length; index++)
+            {
+                var (left, right) = (words[index - 1], words[index]);
+                var end = left.Offset + left.Text.Length;
+                if (right.Bounds.Left - left.Bounds.Right > height * 2.2 && end < right.Offset
+                    && text.AsSpan(end, right.Offset - end).IndexOfAnyExcept(' ', '\t') < 0)
+                    text[end] = '\n';
+            }
+        }
+        return new string(text);
     }
 
     internal static RecognizedContact[] ReadTemplateFields(OcrLayout layout, IEnumerable<OcrTemplate> templates) =>
@@ -334,14 +362,14 @@ internal static partial class OcrService
     }
 
     private static OcrLayout ReadLayout(TesseractEngine engine, Pix image, PageSegMode segmentation,
-        double scaleX, double scaleY, bool includeWords, bool checkScripts = false)
+        double scaleX, double scaleY, bool includeWords, bool checkScripts = false, bool removeIcons = false)
     {
         string text;
         var words = new List<OcrScripts.Word>();
         using (var page = engine.Process(image, segmentation))
         {
             text = page.GetText().Trim();
-            if (text.Length == 0 || !includeWords && !checkScripts)
+            if (text.Length == 0 || !includeWords && !checkScripts && !removeIcons)
                 return new OcrLayout(text, []);
 
             using var iterator = page.GetIterator();
@@ -367,6 +395,8 @@ internal static partial class OcrService
         // A page can be read again only after the first result is released.
         if (checkScripts)
             text = OcrScripts.Check(engine, image, text, words);
+        if (removeIcons)
+            text = OcrIcons.Remove(text, words);
         return new OcrLayout(text, includeWords
             ? [.. words.Select(word => new OcrWord(word.Text, new System.Windows.Rect(word.Box.X1 * scaleX, word.Box.Y1 * scaleY,
                 word.Box.Width * scaleX, word.Box.Height * scaleY), word.Line, word.Offset))]

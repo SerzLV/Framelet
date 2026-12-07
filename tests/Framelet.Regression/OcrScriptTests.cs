@@ -38,7 +38,7 @@ internal static partial class Program
             ("Pasūtījuma Nr. 7781 ir apstiprināts", "Arial", 12),
             ("Model Nr. X-200, Serial No. 55AB", "Calibri", 13),
             ("Включите VPN и обновите ПО", "Segoe UI", 15),
-            ("Подключите USB кабель и нажмите OK", "Arial", 13),
+            ("Подключите USB кабель и нажмите Enter", "Arial", 13),
             ("Итого: 3 шт. на сумму 1 200 руб.", "Arial", 12)
         ];
         foreach (var (text, font, size) in lines)
