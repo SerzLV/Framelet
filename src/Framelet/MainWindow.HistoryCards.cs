@@ -164,7 +164,9 @@ public partial class MainWindow
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or FormatException)
+        // Media Foundation reports a video it cannot decode with COM errors.
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or FormatException
+                                          or System.Runtime.InteropServices.ExternalException or InvalidDataException)
         {
             Trace.WriteLine(error);
         }

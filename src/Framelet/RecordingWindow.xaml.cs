@@ -1,0 +1,340 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Framelet.Recording;
+using Drawing = System.Drawing;
+
+namespace Framelet;
+
+/// <summary>
+/// The floating panel for a screen recording: choose MP4 or GIF and the sound, count down, then show the time with
+/// Pause, Stop and Delete. The panel and the frame around the area stay out of the recording.
+/// </summary>
+internal partial class RecordingWindow : Window
+{
+    private enum Stage { Setup, Countdown, Recording, Saving, Done }
+
+    private readonly Drawing.Rectangle _area;
+    private readonly string _folder;
+    private readonly string? _stopShortcut;
+    private readonly Action<RecordingFormat, bool, bool> _remember;
+    private readonly TaskCompletionSource<RecordingResult?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private RecordingFrame? _frame;
+    private ScreenRecorder? _recorder;
+    private CancellationTokenSource? _countdown;
+    private Stage _stage;
+    private bool _positionedByUser;
+
+    internal RecordingWindow(Drawing.Rectangle area, RecordingFormat format, bool microphone, bool speakers, string folder,
+        string? stopShortcut, Action<RecordingFormat, bool, bool> remember)
+    {
+        _area = area;
+        _folder = folder;
+        _stopShortcut = stopShortcut;
+        _remember = remember;
+        InitializeComponent();
+        Mp4Format.IsChecked = format == RecordingFormat.Mp4;
+        GifFormat.IsChecked = format == RecordingFormat.Gif;
+        MicrophoneToggle.IsChecked = microphone;
+        SpeakersToggle.IsChecked = speakers;
+        UpdateSetup();
+        _clock.Tick += (_, _) => UpdateElapsed();
+        SourceInitialized += (_, _) => CaptureExclusion.Apply(new WindowInteropHelper(this).Handle);
+        SizeChanged += (_, _) => Place();
+        Closed += (_, _) =>
+        {
+            _clock.Stop();
+            _countdown?.Cancel();
+            _frame?.Close();
+            _result.TrySetResult(null);
+        };
+    }
+
+    /// <summary>True when the user deleted the recording instead of keeping it.</summary>
+    internal bool Discarded { get; private set; }
+
+    internal RecordingFormat Format => GifFormat.IsChecked == true ? RecordingFormat.Gif : RecordingFormat.Mp4;
+    internal bool IsRecording => _stage == Stage.Recording;
+
+    /// <summary>Shows the panel and completes with the saved file, or null when nothing was kept.</summary>
+    internal async Task<RecordingResult?> RunAsync()
+    {
+        try
+        {
+            Show();
+            Place();
+            Activate();
+            StartButton.Focus();
+            return await _result.Task;
+        }
+        finally
+        {
+            _stage = Stage.Done;
+            if (IsVisible)
+                Close();
+        }
+    }
+
+    /// <summary>The recording shortcut: start from the panel, or stop a running recording.</summary>
+    internal Task ToggleAsync() => _stage switch
+    {
+        Stage.Setup => StartAsync(),
+        Stage.Recording => StopAsync(),
+        _ => Task.CompletedTask
+    };
+
+    /// <summary>Finishes a running recording, for example when Framelet exits.</summary>
+    internal Task FinishAsync() => _stage switch
+    {
+        Stage.Recording => StopAsync(),
+        Stage.Saving => _result.Task,
+        _ => CancelAsync()
+    };
+
+    private void Format_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateSetup();
+        Remember();
+    }
+
+    private void Sound_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateSetup();
+        Remember();
+    }
+
+    private void Remember() => _remember(Format, MicrophoneToggle.IsChecked == true, SpeakersToggle.IsChecked == true);
+
+    private void UpdateSetup()
+    {
+        var gif = Format == RecordingFormat.Gif;
+        MicrophoneToggle.IsEnabled = SpeakersToggle.IsEnabled = !gif;
+        MicrophoneMuted.Visibility = gif || MicrophoneToggle.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        SpeakersMuted.Visibility = gif || SpeakersToggle.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+        MicrophoneToggle.ToolTip = gif ? UiText.Get("RecordGifNoSound")
+            : UiText.Get(MicrophoneToggle.IsChecked == true ? "RecordMicrophoneOn" : "RecordMicrophoneOff");
+        SpeakersToggle.ToolTip = gif ? UiText.Get("RecordGifNoSound")
+            : UiText.Get(SpeakersToggle.IsChecked == true ? "RecordSystemAudioOn" : "RecordSystemAudioOff");
+        // A disabled toggle shows no tooltip unless asked to.
+        ToolTipService.SetShowOnDisabled(MicrophoneToggle, true);
+        ToolTipService.SetShowOnDisabled(SpeakersToggle, true);
+        SetupHint.Text = gif ? UiText.Get("RecordGifHint") : UiText.Get(
+            MicrophoneToggle.IsChecked == true && SpeakersToggle.IsChecked == true ? "RecordMp4BothHint"
+            : MicrophoneToggle.IsChecked == true ? "RecordMp4MicrophoneHint"
+            : SpeakersToggle.IsChecked == true ? "RecordMp4SpeakersHint"
+            : "RecordMp4SilentHint");
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e) => await StartAsync();
+
+    private async Task StartAsync()
+    {
+        if (_stage != Stage.Setup)
+            return;
+
+        ShowError(null);
+        SetStage(Stage.Countdown);
+        using (var countdown = new CancellationTokenSource())
+        {
+            _countdown = countdown;
+            try
+            {
+                for (var second = 3; second > 0; second--)
+                {
+                    CountdownDigit.Text = second.ToString(CultureInfo.CurrentCulture);
+                    await Task.Delay(1000, countdown.Token);
+                }
+            }
+            catch (TaskCanceledException)
+            {
+                if (_stage == Stage.Countdown)
+                    SetStage(Stage.Setup);
+                return;
+            }
+            finally
+            {
+                _countdown = null;
+            }
+        }
+
+        var options = new RecordingOptions(_area, Format, MicrophoneToggle.IsChecked == true, SpeakersToggle.IsChecked == true);
+        try
+        {
+            _recorder = await ScreenRecorder.StartAsync(options, RecordingFiles.NewPath(_folder, Format));
+        }
+        catch (Exception ex) when (ex is UserFacingException or IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+            SetStage(Stage.Setup);
+            ShowError(UiText.Get(ex is UserFacingException known ? known.ResourceKey : "RecordFileFailed"));
+            return;
+        }
+        if (_stage != Stage.Countdown)
+        {
+            // The panel was closed while the devices were opening.
+            await _recorder.DiscardAsync();
+            return;
+        }
+
+        _recorder.Failed += ex => Dispatcher.InvokeAsync(() => FailAsync(ex));
+        _recorder.AudioLost += kind => Dispatcher.InvokeAsync(() =>
+            ShowError(UiText.Get(kind == AudioSourceKind.Microphone ? "RecordMicrophoneLost" : "RecordSpeakersLost")));
+        SetStage(Stage.Recording);
+        _frame = new RecordingFrame(_area);
+        _frame.Show();
+        _clock.Start();
+        UpdateElapsed();
+    }
+
+    private void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recorder is null || _stage != Stage.Recording)
+            return;
+        if (_recorder.IsPaused)
+            _recorder.Resume();
+        else
+            _recorder.Pause();
+        var paused = _recorder.IsPaused;
+        PauseLabel.Text = UiText.Get(paused ? "RecordResume" : "RecordPause");
+        PauseIcon.Data = (System.Windows.Media.Geometry)FindResource(paused ? "PlayIcon" : "PauseIcon");
+        RecordingDot.Opacity = paused ? 0.35 : 1;
+        _frame?.SetPaused(paused);
+        UpdateElapsed();
+    }
+
+    private async void Stop_Click(object sender, RoutedEventArgs e) => await StopAsync();
+
+    private async Task StopAsync()
+    {
+        if (_recorder is not { } recorder || _stage != Stage.Recording)
+            return;
+
+        SetStage(Stage.Saving);
+        try
+        {
+            _result.TrySetResult(await recorder.StopAsync());
+        }
+        catch (Exception ex) when (ex is UserFacingException or IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+            _result.TrySetException(ex is UserFacingException ? ex : new UserFacingException("RecordFileFailed"));
+        }
+    }
+
+    private async void Discard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recorder is not { } recorder || _stage != Stage.Recording)
+            return;
+        SetStage(Stage.Saving);
+        await recorder.DiscardAsync();
+        Discarded = true;
+        _result.TrySetResult(null);
+    }
+
+    private async Task FailAsync(Exception error)
+    {
+        if (_recorder is not { } recorder || _stage is not (Stage.Recording or Stage.Saving))
+            return;
+        SetStage(Stage.Saving);
+        await recorder.DiscardAsync();
+        _result.TrySetException(error);
+    }
+
+    private async Task CancelAsync()
+    {
+        _countdown?.Cancel();
+        if (_recorder is { } recorder && _stage is Stage.Recording)
+        {
+            SetStage(Stage.Saving);
+            await recorder.DiscardAsync();
+        }
+        _result.TrySetResult(null);
+    }
+
+    private async void Close_Click(object sender, RoutedEventArgs e) => await CancelAsync();
+
+    private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape)
+            return;
+        e.Handled = true;
+        if (_stage == Stage.Countdown)
+            _countdown?.Cancel();
+        else if (_stage == Stage.Setup)
+            await CancelAsync();
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed)
+            return;
+        e.Handled = true;
+        DragMove();
+        _positionedByUser = true;
+    }
+
+    private void Place()
+    {
+        if (!_positionedByUser && IsLoaded)
+            Displays.PlaceOutside(new WindowInteropHelper(this).Handle, _area);
+    }
+
+    private void SetStage(Stage stage)
+    {
+        _stage = stage;
+        SetupPanel.Visibility = stage == Stage.Setup ? Visibility.Visible : Visibility.Collapsed;
+        CountdownPanel.Visibility = stage == Stage.Countdown ? Visibility.Visible : Visibility.Collapsed;
+        RecordingPanel.Visibility = stage is Stage.Recording or Stage.Saving ? Visibility.Visible : Visibility.Collapsed;
+        CloseButton.Visibility = stage is Stage.Setup or Stage.Countdown ? Visibility.Visible : Visibility.Collapsed;
+        RecordingDot.Visibility = stage is Stage.Recording or Stage.Saving ? Visibility.Visible : Visibility.Collapsed;
+        TitleIcon.Visibility = RecordingDot.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        PauseButton.IsEnabled = StopButton.IsEnabled = DiscardButton.IsEnabled = stage == Stage.Recording;
+        Heading.Text = UiText.Get(stage == Stage.Saving ? "RecordSaving" : "RecordTitle");
+        if (stage == Stage.Saving)
+        {
+            _clock.Stop();
+            _frame?.Close();
+            _frame = null;
+        }
+    }
+
+    private void UpdateElapsed()
+    {
+        if (_recorder is null)
+            return;
+        var elapsed = _recorder.Elapsed;
+        ElapsedText.Text = elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+            : elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+        RecordingHint.Text = _recorder.IsPaused ? UiText.Get("RecordPaused")
+            : _stopShortcut is null ? UiText.Get(_recorder.Options.Format == RecordingFormat.Gif ? "RecordingGif" : "RecordingMp4")
+            : UiText.Format("RecordStopShortcut", _stopShortcut);
+    }
+
+    private void ShowError(string? message)
+    {
+        ErrorText.Text = message ?? "";
+        ErrorText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+}
+
+/// <summary>Where recordings are saved: Videos\Framelet, with a name that does not replace an existing file.</summary>
+internal static class RecordingFiles
+{
+    internal static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Framelet");
+
+    internal static string NewPath(string folder, RecordingFormat format)
+    {
+        var extension = format == RecordingFormat.Gif ? ".gif" : ".mp4";
+        var stem = "Framelet-" + DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        var path = Path.Combine(folder, stem + extension);
+        for (var suffix = 2; File.Exists(path) || File.Exists(path + ".part"); suffix++)
+            path = Path.Combine(folder, $"{stem}-{suffix}{extension}");
+        return path;
+    }
+}

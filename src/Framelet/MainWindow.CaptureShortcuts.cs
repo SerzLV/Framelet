@@ -17,7 +17,7 @@ public partial class MainWindow
         var key = id == LastCaptureShortcutId ? 0x35 : (int)Shortcuts.First(shortcut => shortcut.Id == id).Key;
         var gesture = new TrayShortcut(KeyInterop.KeyFromVirtualKey(key), ModifierKeys.Control | ModifierKeys.Shift);
         // A newer action must not take a shortcut the user already assigned.
-        return id is TextShortcutId or RepeatShortcutId && IsAssigned(gesture)
+        return id is TextShortcutId or RepeatShortcutId or RecordShortcutId && IsAssigned(gesture)
             ? gesture with { Modifiers = gesture.Modifiers | ModifierKeys.Alt } : gesture;
     }
 

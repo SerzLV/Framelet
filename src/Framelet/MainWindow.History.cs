@@ -63,6 +63,13 @@ public partial class MainWindow
             return;
         }
 
+        if (item.IsVideo)
+        {
+            if (!RecordingFileActions.Open(item.FilePath))
+                Report(UiText.Get("RecordOpenFailed"), true);
+            return;
+        }
+
         await RunOperation(async () =>
         {
             var document = await Task.Run(() => _history.OpenEditorDocument(item.FilePath));
@@ -74,7 +81,12 @@ public partial class MainWindow
 
     private async void CopyHistory_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is MenuItem { DataContext: HistoryCard { Item: var item } })
+        if (sender is MenuItem { DataContext: HistoryCard { Item: { IsVideo: true } video } })
+        {
+            var copied = await RecordingFileActions.CopyAsync(video.FilePath);
+            Report(UiText.Get(copied ? "RecordFileCopied" : "RecordClipboardFailed"), !copied);
+        }
+        else if (sender is MenuItem { DataContext: HistoryCard { Item: var item } })
         {
             await RunOperation(async () =>
             {
@@ -83,6 +95,12 @@ public partial class MainWindow
                 Report(UiText.Get("ImageCopied"));
             });
         }
+    }
+
+    private void ShowHistoryInFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: HistoryCard { Item: var item } } && !RecordingFileActions.ShowInFolder(item.FilePath))
+            Report(UiText.Get("RecordOpenFailed"), true);
     }
 
     private async void DeleteHistory_Click(object sender, RoutedEventArgs e)
@@ -192,7 +210,8 @@ public partial class MainWindow
         HistorySelectionActions.Visibility = IsSelectingHistory ? Visibility.Visible : Visibility.Collapsed;
         HistorySelectedCount.Text = UiText.Format("HistorySelectedCount", _selectedHistoryPaths.Count);
         SelectAllHistoryButton.IsEnabled = _filteredHistory.Count > _selectedHistoryPaths.Count;
-        DeleteSelectedHistoryButton.IsEnabled = ExportSelectedFieldsButton.IsEnabled = _selectedHistoryPaths.Count > 0;
+        DeleteSelectedHistoryButton.IsEnabled = _selectedHistoryPaths.Count > 0;
+        ExportSelectedFieldsButton.IsEnabled = _filteredHistory.Any(item => !item.IsVideo && _selectedHistoryPaths.Contains(item.FilePath));
     }
 
     private Task<bool> AskHistoryConfirmationAsync(string title, string message, string action, UIElement restoreFocus)
@@ -236,6 +255,7 @@ public partial class MainWindow
             return;
 
         _renameTarget = item;
+        HistoryRenameHeading.SetResourceReference(TextBlock.TextProperty, UiText.Key(item.IsVideo ? "HistoryRenameVideoTitle" : "HistoryRenameTitle"));
         HistoryNewName.Text = Path.GetFileNameWithoutExtension(item.DisplayName);
         HistoryRenameError.Visibility = Visibility.Collapsed;
         HomeView.IsEnabled = false;
@@ -316,6 +336,7 @@ public partial class MainWindow
     {
         _recent = items;
         _historyMembership = new HashSet<HistoryItem>(items, ReferenceEqualityComparer.Instance);
+        _historyImageCount = items.Count(item => !item.IsVideo);
         foreach (var entry in _historyText.Keys.Where(entry => !_historyMembership.Contains(entry)).ToArray())
             _historyText.Remove(entry);
         RemoveOldThumbnails();
@@ -332,10 +353,11 @@ public partial class MainWindow
         _historyQuery = ReadHistoryQuery();
         var searching = _historyQuery.IsActive;
         var now = DateTime.Now;
+        IReadOnlyList<HistoryItem> inTab = _historyTab == HistoryTab.All ? _recent : _recent.Where(InHistoryTab).ToArray();
         var visible = searching
-            ? _recent.Where(entry => _historyQuery.Matches(entry.DisplayName, entry.FileName, entry.CreatedUtc.ToLocalTime(),
-                _historyText.GetValueOrDefault(entry), now)).ToArray()
-            : _recent;
+            ? inTab.Where(entry => _historyQuery.Matches(entry.DisplayName, entry.FileName, entry.CreatedUtc.ToLocalTime(),
+                SearchText(entry), now)).ToArray()
+            : inTab;
         if (_historyGesture is not null && !ReferenceEquals(_filteredHistory, visible)
             && !_filteredHistory.SequenceEqual(visible, ReferenceEqualityComparer.Instance))
             FinishHistoryGesture(cancel: true);
@@ -348,15 +370,31 @@ public partial class MainWindow
         RequestHistoryLayout();
         HistorySearchClear.Visibility = HistorySearch.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyHistory.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HistoryCount.Text = searching ? $"{visible.Count:N0} / {_recent.Count:N0}" : _recent.Count == 0 ? "" : $"{_recent.Count:N0}";
-        var indexing = _historyQuery.NeedsText && !_historyIndexUnavailable && _historyText.Count < _recent.Count;
-        var progress = indexing ? UiText.Format("HistoryIndexProgress", _historyText.Count, _recent.Count) : "";
-        HistoryIndexStatus.Visibility = _historyQuery.NeedsText && ((indexing && visible.Count > 0) || (_historyIndexUnavailable && _historyText.Count < _recent.Count))
+        HistoryCount.Text = searching ? $"{visible.Count:N0} / {inTab.Count:N0}" : inTab.Count == 0 ? "" : $"{inTab.Count:N0}";
+        var needsText = HistoryNeedsText;
+        var indexing = needsText && !_historyIndexUnavailable && _historyText.Count < _historyImageCount;
+        var progress = indexing ? UiText.Format("HistoryIndexProgress", _historyText.Count, _historyImageCount) : "";
+        HistoryIndexStatus.Visibility = needsText && ((indexing && visible.Count > 0) || (_historyIndexUnavailable && _historyText.Count < _historyImageCount))
             ? Visibility.Visible : Visibility.Collapsed;
         HistoryIndexStatus.Text = indexing ? progress : UiText.Get("HistoryIndexUnavailable");
-        EmptyTitle.Text = UiText.Get(indexing ? "HistorySearching" : searching ? "HistoryNoResults" : _preferences.KeepHistory ? "EmptyTitle" : "HistoryOff");
-        EmptyDescription.Text = indexing ? progress : UiText.Get(searching ? "HistoryNoResultsDetail" : _preferences.KeepHistory ? "EmptyDescription" : "HistoryEnable");
+        var (emptyTitle, emptyDescription) = _historyTab switch
+        {
+            HistoryTab.Videos => ("EmptyVideosTitle", "EmptyVideosDescription"),
+            HistoryTab.Images => ("EmptyImagesTitle", "EmptyImagesDescription"),
+            _ => ("EmptyTitle", "EmptyDescription")
+        };
+        EmptyTitle.Text = UiText.Get(indexing ? "HistorySearching" : searching ? "HistoryNoResults" : _preferences.KeepHistory ? emptyTitle : "HistoryOff");
+        EmptyIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, _historyTab == HistoryTab.Videos ? "RecordIcon" : "CropIcon");
+        var noResults = _historyTab == HistoryTab.Videos ? "HistoryNoVideoResultsDetail" : "HistoryNoResultsDetail";
+        EmptyDescription.Text = indexing ? progress
+            : !searching && _preferences.KeepHistory && _historyTab == HistoryTab.Videos ? RecordHint()
+            : UiText.Get(searching ? noResults : _preferences.KeepHistory ? emptyDescription : "HistoryEnable");
     }
+
+    /// <summary>How to make the first recording, with the shortcut that is actually registered.</summary>
+    private string RecordHint() => _registered.ContainsKey(RecordShortcutId)
+        ? UiText.Format("EmptyVideosDescription", CaptureGesture(RecordShortcutId).Display())
+        : UiText.Get("EmptyVideosNoShortcut");
 
     private void HistorySearch_Changed(object sender, TextChangedEventArgs e)
     {
@@ -380,7 +418,7 @@ public partial class MainWindow
 
     private void UpdateHistoryIndex()
     {
-        if (HistorySearch is null || !HomeView.IsVisible || !_historyQuery.NeedsText)
+        if (HistorySearch is null || !HomeView.IsVisible || !HistoryNeedsText)
         {
             if (_indexingInBackground)
                 return;
@@ -390,7 +428,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_historyIndexRequest is null && !_historyIndexUnavailable && _historyText.Count < _recent.Count)
+        if (_historyIndexRequest is null && !_historyIndexUnavailable && _historyText.Count < _historyImageCount)
             _ = IndexHistoryTextAsync();
     }
 
@@ -407,7 +445,7 @@ public partial class MainWindow
                 request.Token.ThrowIfCancellationRequested();
                 if (_indexingInBackground && (_busy || !CanIndexInBackground(IndexContinueIdle)))
                     break;
-                if (!_historyMembership.Contains(item) || _historyText.ContainsKey(item))
+                if (item.IsVideo || !_historyMembership.Contains(item) || _historyText.ContainsKey(item))
                     continue;
 
                 var region = RegionInfo.CurrentRegion.TwoLetterISORegionName;

@@ -17,6 +17,8 @@ internal partial class ScrollCaptureWindow : Window
     private readonly TaskCompletionSource<BitmapSource?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _autoScrolling;
     private bool _stopAutoScroll;
+    private const int StopAutoScrollHotkeyId = 0x5C01;
+    private HwndSource? _escapeSource;
     private bool _awaitingFrameModeChoice;
     private bool _atLimit;
     private bool _canAddTail;
@@ -100,6 +102,7 @@ internal partial class ScrollCaptureWindow : Window
 
         _autoScrolling = true;
         _stopAutoScroll = false;
+        CatchEscape(true);
         _canAddTail = false;
         _documentBottom = null;
         UpdateActions();
@@ -183,6 +186,7 @@ internal partial class ScrollCaptureWindow : Window
                 }
             }
             _autoScrolling = false;
+            CatchEscape(false);
             if (!_closed)
             {
                 UpdateActions();
@@ -641,35 +645,48 @@ internal partial class ScrollCaptureWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            Close();
+            if (_autoScrolling)
+                _stopAutoScroll = true;
+            else
+                Close();
         }
+    }
+
+    /// <summary>
+    /// While auto-scroll runs, the scrolled window has the keyboard. Esc is then taken from every app so that it stops
+    /// auto-scroll wherever the focus is.
+    /// </summary>
+    private void CatchEscape(bool catchKey)
+    {
+        const uint noRepeat = 0x4000, escape = 0x1B;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (catchKey && _escapeSource is null && handle != IntPtr.Zero
+            && Native.RegisterHotKey(handle, StopAutoScrollHotkeyId, noRepeat, escape))
+        {
+            _escapeSource = HwndSource.FromHwnd(handle);
+            _escapeSource?.AddHook(EscapeMessage);
+        }
+        else if (!catchKey && _escapeSource is { } source)
+        {
+            Native.UnregisterHotKey(source.Handle, StopAutoScrollHotkeyId);
+            source.RemoveHook(EscapeMessage);
+            _escapeSource = null;
+        }
+    }
+
+    private IntPtr EscapeMessage(IntPtr window, int message, IntPtr id, IntPtr data, ref bool handled)
+    {
+        if (message == Native.HotkeyMessage && id == StopAutoScrollHotkeyId)
+        {
+            handled = true;
+            _stopAutoScroll = true;
+        }
+        return IntPtr.Zero;
     }
 
     private void MoveOutsideSelection()
     {
-        if (_positionedByUser)
-            return;
-
-        var handle = new WindowInteropHelper(this).Handle;
-        var area = Displays.FromRectangle(_selection).WorkingArea;
-        if (!Native.GetWindowRect(handle, out var size))
-            return;
-
-        const int gap = 10;
-        var width = size.Right - size.Left;
-        var height = size.Bottom - size.Top;
-        var x = Math.Clamp(_selection.Right - width, area.Left, Math.Max(area.Left, area.Right - width));
-        var y = Math.Clamp(_selection.Top, area.Top, Math.Max(area.Top, area.Bottom - height));
-        var top = _selection.Top - height - gap;
-        var bottom = _selection.Bottom + gap;
-        var left = _selection.Left - width - gap;
-        var right = _selection.Right + gap;
-        var position = bottom + height <= area.Bottom ? new Drawing.Point(x, bottom)
-            : top >= area.Top ? new Drawing.Point(x, top)
-            : right + width <= area.Right ? new Drawing.Point(right, y)
-            : left >= area.Left ? new Drawing.Point(left, y)
-            : new Drawing.Point(Math.Max(area.Left, area.Right - width - gap), Math.Max(area.Top, area.Bottom - height - gap));
-        const uint noActivateOrResize = 0x0010 | 0x0001 | 0x0004;
-        Native.SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, noActivateOrResize);
+        if (!_positionedByUser)
+            Displays.PlaceOutside(new WindowInteropHelper(this).Handle, _selection);
     }
 }

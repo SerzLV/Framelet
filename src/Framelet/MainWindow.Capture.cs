@@ -14,6 +14,7 @@ public partial class MainWindow
     private const int LastCaptureShortcutId = 8105;
     private const int TextShortcutId = 8106;
     private const int RepeatShortcutId = 8107;
+    private const int RecordShortcutId = 8108;
     private static readonly (int Id, uint Key, CaptureMode Mode)[] Shortcuts =
     [
         (8101, 0x31, CaptureMode.Region),
@@ -21,7 +22,8 @@ public partial class MainWindow
         (8103, 0x33, CaptureMode.Window),
         (ScrollingShortcutId, 0x34, CaptureMode.Scrolling),
         (TextShortcutId, 0x36, CaptureMode.Text),
-        (RepeatShortcutId, 0x37, CaptureMode.Repeat)
+        (RepeatShortcutId, 0x37, CaptureMode.Repeat),
+        (RecordShortcutId, 0x38, CaptureMode.Recording)
     ];
     private static readonly int[] CaptureActionIds = [.. Shortcuts.Select(shortcut => shortcut.Id), LastCaptureShortcutId];
 
@@ -92,11 +94,15 @@ public partial class MainWindow
         menu.AddCommand("CaptureWindow", "Window", () => _ = CaptureAsync(CaptureMode.Window));
         menu.AddCommand("CaptureDelayed", "Timer", () => _ = CaptureAsync(CaptureMode.Delayed));
         menu.AddCommand("CaptureScrolling", "Scroll", () => _ = CaptureAsync(CaptureMode.Scrolling));
+        menu.AddCommand("CaptureRecording", "Record", () => _ = CaptureAsync(CaptureMode.Recording));
         menu.AddCommand("CaptureText", "Ocr", () => _ = CaptureAsync(CaptureMode.Text));
         menu.AddCommand("CaptureRepeat", "Repeat", () => _ = CaptureAsync(CaptureMode.Repeat));
         menu.AddSeparator();
         menu.AddCommand("TrayExit", "Power", () => _ = RunOperation(async () =>
         {
+            // A running recording is saved first, so quitting never leaves an unplayable file behind.
+            if (_recording is { } recording)
+                await recording.FinishAsync();
             if (!await SaveBeforeLeavingAsync())
             {
                 ShowWorkspace();
@@ -157,6 +163,8 @@ public partial class MainWindow
         EditorRegionShortcutLabel.Text = region;
         ScrollShortcutLabel.Text = CaptureGesture(ScrollingShortcutId).Display();
         ScrollShortcutLabel.Visibility = _registered.ContainsKey(ScrollingShortcutId) ? Visibility.Visible : Visibility.Collapsed;
+        RecordShortcutLabel.Text = CaptureGesture(RecordShortcutId).Display();
+        RecordShortcutLabel.Visibility = _registered.ContainsKey(RecordShortcutId) ? Visibility.Visible : Visibility.Collapsed;
         FooterHint.Text = hasPrintScreen ? UiText.Get("FooterPrintRegion") : hasRegion ? UiText.Format("FooterRegion", region) : "";
         HotkeysInfo.Text = !_preferences.Hotkeys
             ? UiText.Get("HotkeysOff") : "";
@@ -177,6 +185,7 @@ public partial class MainWindow
         CaptureMode.Scrolling => "ShortcutScrolling",
         CaptureMode.Text => "CaptureText",
         CaptureMode.Repeat => "CaptureRepeat",
+        CaptureMode.Recording => "ShortcutRecording",
         _ => "ShortcutWindow"
     };
 
@@ -239,6 +248,9 @@ public partial class MainWindow
 
     private Task CaptureAsync(CaptureMode mode)
     {
+        if (mode == CaptureMode.Recording)
+            return ToggleRecordingAsync();
+
         return RunOperation(async () =>
         {
             if (mode is CaptureMode.QuickClipboard or CaptureMode.Delayed)
@@ -416,6 +428,7 @@ public partial class MainWindow
             CaptureMode.Scrolling => ("ScrollSelectionPrompt", "ScrollSelectionAdjustPrompt"),
             CaptureMode.Region => ("SelectionPrompt", "EditorSelectionAdjustPrompt"),
             CaptureMode.Text => ("TextCapturePrompt", "TextCapturePrompt"),
+            CaptureMode.Recording => ("RecordSelectionPrompt", "RecordSelectionAdjustPrompt"),
             _ => ("QuickCapturePrompt", "ClipboardSelectionAdjustPrompt")
         };
         var singleDisplay = mode == CaptureMode.Scrolling;

@@ -45,6 +45,34 @@ internal static partial class Displays
 
     internal static Drawing.Point Cursor => Native.GetCursorPos(out var point) ? new Drawing.Point(point.X, point.Y) : Drawing.Point.Empty;
 
+    /// <summary>
+    /// Moves a floating panel next to <paramref name="selection"/>: below it, above, to the right or to the left,
+    /// whichever fits on the same monitor, and into the corner when the selection fills the screen.
+    /// </summary>
+    internal static void PlaceOutside(IntPtr window, Drawing.Rectangle selection)
+    {
+        var area = FromRectangle(selection).WorkingArea;
+        if (window == IntPtr.Zero || !Native.GetWindowRect(window, out var size))
+            return;
+
+        const int gap = 10;
+        var width = size.Right - size.Left;
+        var height = size.Bottom - size.Top;
+        var x = Math.Clamp(selection.Right - width, area.Left, Math.Max(area.Left, area.Right - width));
+        var y = Math.Clamp(selection.Top, area.Top, Math.Max(area.Top, area.Bottom - height));
+        var top = selection.Top - height - gap;
+        var bottom = selection.Bottom + gap;
+        var left = selection.Left - width - gap;
+        var right = selection.Right + gap;
+        var position = bottom + height <= area.Bottom ? new Drawing.Point(x, bottom)
+            : top >= area.Top ? new Drawing.Point(x, top)
+            : right + width <= area.Right ? new Drawing.Point(right, y)
+            : left >= area.Left ? new Drawing.Point(left, y)
+            : new Drawing.Point(Math.Max(area.Left, area.Right - width - gap), Math.Max(area.Top, area.Bottom - height - gap));
+        const uint noActivateOrResize = 0x0010 | 0x0001 | 0x0004;
+        Native.SetWindowPos(window, IntPtr.Zero, position.X, position.Y, 0, 0, noActivateOrResize);
+    }
+
     private static Display Fallback
     {
         get

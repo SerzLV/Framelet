@@ -17,6 +17,7 @@ public partial class MainWindow
         _backgroundIndexTimer.Tick += (_, _) => StartBackgroundIndex();
         _backgroundIndexTimer.Start();
         UpdateHistoryFilterLabel();
+        InitializeHistoryTabs();
     }
 
     private void FocusHistorySearch()
@@ -31,6 +32,8 @@ public partial class MainWindow
             : HistoryWeek.IsChecked == true ? HistoryPeriod.Week
             : HistoryMonth.IsChecked == true ? HistoryPeriod.Month : HistoryPeriod.Any;
         var kinds = new List<ContactKind[]>();
+        if (_historyTab == HistoryTab.Videos)
+            return new HistoryQuery(HistorySearch.Text, period, kinds);
         if (HistoryHasAmount.IsChecked == true)
             kinds.Add([ContactKind.Amount, ContactKind.TotalAmount]);
         if (HistoryHasIban.IsChecked == true)
@@ -66,7 +69,7 @@ public partial class MainWindow
     }
 
     private SearchSnippet? HistorySnippet(HistoryItem item) =>
-        _historyQuery.NeedsText ? _historyQuery.Snippet(_historyText.GetValueOrDefault(item)) : null;
+        _historyQuery.NeedsText && !item.IsVideo ? _historyQuery.Snippet(_historyText.GetValueOrDefault(item)) : null;
 
     private async void StartBackgroundIndex()
     {
@@ -74,7 +77,7 @@ public partial class MainWindow
             return;
 
         await EnsureHistoryLoadedAsync();
-        if (_historyIndexRequest is not null || _historyText.Count >= _recent.Count)
+        if (_historyIndexRequest is not null || _historyText.Count >= _historyImageCount)
             return;
         _indexingInBackground = true;
         try

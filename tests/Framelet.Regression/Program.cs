@@ -25,6 +25,11 @@ internal static partial class Program
             DrawingPreferencesRememberColorAndStroke(directory.FullName);
             LanguageFollowsSystem();
             UpdatesCompareReleaseVersions(directory.FullName);
+            RecordingWritesPlayableMp4(directory.FullName);
+            RecordingClockLeavesOutPauses();
+            RecordingStartsWithThePicture();
+            RecordingMixesSoundOnTheTimeline();
+            RecordingWritesAnimatedGif(directory.FullName);
             OcrDistinguishesYearsFromPhones();
             OcrFieldsKeepTheirImageRegions();
             OcrTemplatesFindLabelledValues(directory.FullName);
@@ -76,6 +81,10 @@ internal static partial class Program
                 TrayMenuUsesTheAppStyle();
                 OcrSettingsSwitchTabsAndSaveAutoLanguages(directory.FullName);
                 UpdateSettingsCanBeTurnedOff(directory.FullName);
+                RecordingPanelRemembersFormatAndSound(directory.FullName);
+                RecordingCardIsOnTheHomeScreen(directory.FullName);
+                HistoryListsRecordings(directory.FullName);
+                HistoryTabsFilterKinds(directory.FullName);
             }
             finally
             {

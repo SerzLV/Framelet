@@ -16,7 +16,8 @@ internal enum CaptureMode
     Scrolling,
     QuickClipboard,
     Text,
-    Repeat
+    Repeat,
+    Recording
 }
 
 internal sealed record ScreenSnapshot(Drawing.Rectangle Bounds, BitmapSource Image);

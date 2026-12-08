@@ -371,4 +371,11 @@
         <Geometry x:Key="RedactIcon">M2,4 H18 V16 H2 Z M5,8 H15 M5,10 H15 M5,12 H15</Geometry>
         <Geometry x:Key="CloseIcon">M5,5 L15,15 M5,15 L15,5</Geometry>
         <Geometry x:Key="CheckIcon">M4,10 L8,14 L16,6</Geometry>
+        <Geometry x:Key="RecordIcon">M18,10 A8,8 0 1 1 2,10 A8,8 0 1 1 18,10 M13,10 A3,3 0 1 1 7,10 A3,3 0 1 1 13,10</Geometry>
+        <Geometry x:Key="MicrophoneIcon">M12.5,4.5 V10 A2.5,2.5 0 0 1 7.5,10 V4.5 A2.5,2.5 0 0 1 12.5,4.5 M4.5,9.5 A5.5,5.5 0 0 0 15.5,9.5 M10,15 V18 M7,18 H13</Geometry>
+        <Geometry x:Key="SpeakerIcon">M3,7.5 H6 L10.5,4 V16 L6,12.5 H3 Z M13.5,7.5 A3.5,3.5 0 0 1 13.5,12.5 M15.5,5 A7,7 0 0 1 15.5,15</Geometry>
+        <Geometry x:Key="MutedIcon">M3,3 L17,17</Geometry>
+        <Geometry x:Key="PauseIcon">M7,4 V16 M13,4 V16</Geometry>
+        <Geometry x:Key="PlayIcon">M6,4 L16,10 L6,16 Z</Geometry>
+        <Geometry x:Key="StopIcon">M5,5 H15 V15 H5 Z</Geometry>
 </ResourceDictionary>

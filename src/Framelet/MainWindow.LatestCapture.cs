@@ -58,7 +58,7 @@ public partial class MainWindow
         if (image is null && (path is null || !File.Exists(path)))
         {
             await EnsureHistoryLoadedAsync();
-            path = _recent.FirstOrDefault(entry => File.Exists(entry.FilePath))?.FilePath;
+            path = _recent.FirstOrDefault(entry => !entry.IsVideo && File.Exists(entry.FilePath))?.FilePath;
             origin = null;
         }
 

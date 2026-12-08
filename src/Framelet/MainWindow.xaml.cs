@@ -481,6 +481,38 @@ public partial class MainWindow : Window
     private void ZoomActual_Click(object sender, RoutedEventArgs e) => SetManualZoom(1);
     private void Fit_Click(object sender, RoutedEventArgs e) { _fit = true; ApplyFit(); }
 
+    /// <summary>
+    /// Narrow capture cards put the icon above the text, so five cards still fit in a small window without cutting
+    /// their names.
+    /// </summary>
+    private void CaptureCards_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        const double compactCardWidth = 205;
+        var compact = CaptureCards.ActualWidth / CaptureCards.Columns < compactCardWidth;
+        foreach (var card in CaptureCards.Children.OfType<Button>())
+        {
+            if (card.Content is not Grid { Children: [Border icon, StackPanel text, FrameworkElement arrow] } layout)
+                continue;
+            if (layout.RowDefinitions.Count == 0)
+            {
+                layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            }
+            card.VerticalContentAlignment = compact ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            icon.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            Grid.SetRow(text, compact ? 1 : 0);
+            Grid.SetColumn(text, compact ? 0 : 1);
+            Grid.SetColumnSpan(text, compact ? 3 : 1);
+            Grid.SetRowSpan(text, compact ? 1 : 2);
+            Grid.SetRowSpan(icon, compact ? 1 : 2);
+            Grid.SetRowSpan(arrow, compact ? 1 : 2);
+            text.Margin = compact ? new Thickness(0, 9, 0, 0) : new Thickness(10, 0, 5, 0);
+            text.VerticalAlignment = compact ? VerticalAlignment.Top : VerticalAlignment.Center;
+            foreach (var line in text.Children.OfType<TextBlock>())
+                line.TextWrapping = TextWrapping.Wrap;
+        }
+    }
+
     private void Viewport_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (_fit && EditorView.Visibility == Visibility.Visible)

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Windows.Media.Imaging;
+using Framelet.Recording;
 using Microsoft.VisualBasic.FileIO;
 
 namespace Framelet;
@@ -13,7 +14,8 @@ internal sealed record Preferences(bool Hotkeys = true, bool KeepHistory = true,
     string? StorageFolder = null, string[]? HistoryFolders = null, TrayShortcut? WorkspaceShortcut = null,
     WorkspaceSize? WindowSize = null, PalettePreferences? Palette = null, DateTime? HistoryClearedUtc = null,
     Dictionary<int, TrayShortcut>? CaptureShortcuts = null, OcrTemplate[]? OcrTemplates = null,
-    string[]? AutomaticOcrLanguages = null, bool BackgroundIndex = true, bool CheckUpdates = true);
+    string[]? AutomaticOcrLanguages = null, bool BackgroundIndex = true, bool CheckUpdates = true,
+    string? RecordingFormat = null, bool RecordMicrophone = false, bool RecordSystemAudio = false, string? HistoryTab = null);
 
 internal sealed record WorkspaceSize(double Width, double Height, bool Maximized)
 {
@@ -22,19 +24,28 @@ internal sealed record WorkspaceSize(double Width, double Height, bool Maximized
 
 internal sealed record PalettePreferences(string Color, string[] RecentColors, double StrokeWidth = 4);
 
-internal sealed record HistoryItem(string FilePath, DateTime CreatedUtc, int Width, int Height)
+internal enum HistoryKind { Image, Video }
+
+internal sealed record HistoryItem(string FilePath, DateTime CreatedUtc, int Width, int Height,
+    HistoryKind Kind = HistoryKind.Image, TimeSpan Duration = default, long Size = 0)
 {
     private DateTime LocalDate => CreatedUtc.ToLocalTime();
 
+    public bool IsVideo => Kind == HistoryKind.Video;
     public string FileName => Path.GetFileName(FilePath);
-    public string DisplayName => HistoryStore.TryReadLegacyTimestamp(FilePath, out _)
+    public string DisplayName => !IsVideo && HistoryStore.TryReadLegacyTimestamp(FilePath, out _)
         ? HistoryStore.DefaultFileName(LocalDate)
         : FileName;
     public string DateLabel => LocalDate.Date == DateTime.Today
         ? UiText.Format("HistoryToday", LocalDate)
         : LocalDate.ToString(UiText.Get("HistoryDateFormat"), UiText.Culture);
-    public string Dimensions => $"{Width} × {Height}";
-    public string Tooltip => $"{DisplayName}\n{LocalDate.ToString(UiText.Get("HistoryTooltipFormat"), UiText.Culture)} · {Dimensions}";
+    /// <summary>"MP4", "GIF" or "PNG", for the card.</summary>
+    public string FormatLabel => Path.GetExtension(FilePath).TrimStart('.').ToUpperInvariant();
+    public string DurationLabel => RecordingResultWindow.Duration(Duration);
+    public string Dimensions => IsVideo ? $"{FormatLabel} · {DurationLabel}" : $"{Width} × {Height}";
+    public string Tooltip => IsVideo
+        ? $"{DisplayName}\n{LocalDate.ToString(UiText.Get("HistoryTooltipFormat"), UiText.Culture)} · {DurationLabel} · {Width} × {Height} · {RecordingResultWindow.Size(Size)}"
+        : $"{DisplayName}\n{LocalDate.ToString(UiText.Get("HistoryTooltipFormat"), UiText.Culture)} · {Dimensions}";
 }
 
 internal sealed class HistoryStore
@@ -46,6 +57,7 @@ internal sealed class HistoryStore
     private readonly string _settingsPath;
     private readonly string _editFolder;
     private readonly HistoryTextCache _textCache;
+    private readonly RecordingLibrary _recordings;
     private string[] _libraryFolders;
     private DateTime? _historyClearedUtc;
 
@@ -58,10 +70,19 @@ internal sealed class HistoryStore
         _editFolder = Path.Combine(data, "Edits");
         _settingsPath = Path.Combine(data, "preferences.json");
         _textCache = new HistoryTextCache(Path.Combine(data, "OcrIndex"));
+        // Tests pass their own data folder and must not list the recordings in the user's Videos folder.
+        _recordings = new RecordingLibrary(dataDirectory is null ? RecordingFiles.DefaultFolder : Path.Combine(data, "Recordings"),
+            Path.Combine(data, "RecordingIndex.json"));
     }
 
     internal string DefaultFolder { get; }
     internal string Folder { get; private set; }
+
+    /// <summary>Where screen recordings are saved and listed from.</summary>
+    internal string RecordingsFolder => _recordings.Folder;
+
+    /// <summary>The history entry for a recording that was just saved, or null when it cannot be read.</summary>
+    internal HistoryItem? ReadRecording(string path) => _recordings.Read(path);
 
     internal void ConfigureStorage(Preferences preferences)
     {
@@ -192,6 +213,7 @@ internal sealed class HistoryStore
             PruneJournals(liveJournals);
             _textCache.Prune(items.Select(item => item.FilePath));
         }
+        items.AddRange(_recordings.Load(_historyClearedUtc));
         return items.OrderByDescending(item => item.CreatedUtc).ThenByDescending(item => item.FilePath, StringComparer.Ordinal).ToArray();
     }
 
@@ -233,6 +255,11 @@ internal sealed class HistoryStore
     {
         lock (_gate)
         {
+            if (_recordings.Contains(path))
+            {
+                FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
+                return;
+            }
             if (!BelongsToHistory(path))
                 throw new IOException("The screenshot is no longer a Framelet history file.");
             FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
@@ -270,21 +297,23 @@ internal sealed class HistoryStore
 
     internal (HistoryItem? Item, string? Error) Rename(HistoryItem item, string input)
     {
+        // Screenshots stay PNG and recordings keep their own format.
+        var extension = item.IsVideo ? Path.GetExtension(item.FilePath) : ".png";
         var stem = input.Trim();
-        if (stem.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-            stem = stem[..^4].TrimEnd();
+        if (stem.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            stem = stem[..^extension.Length].TrimEnd();
 
         if (stem.Length is 0 or > 251 || stem.EndsWith('.') || stem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
             IsDeviceName(stem))
             return (null, "HistoryInvalidName");
 
-        var target = Path.Combine(Path.GetDirectoryName(item.FilePath)!, stem + ".png");
+        var target = Path.Combine(Path.GetDirectoryName(item.FilePath)!, stem + extension);
         if (string.Equals(item.FilePath, target, StringComparison.Ordinal))
             return (item, null);
 
         lock (_gate)
         {
-            if (File.Exists(item.FilePath) && !BelongsToHistory(item.FilePath))
+            if (File.Exists(item.FilePath) && !(item.IsVideo ? _recordings.Contains(item.FilePath) : BelongsToHistory(item.FilePath)))
                 throw new IOException("The history file was replaced outside Framelet.");
             var caseOnly = string.Equals(item.FilePath, target, StringComparison.OrdinalIgnoreCase);
             if (!caseOnly && (File.Exists(target) || Directory.Exists(target)))
@@ -499,6 +528,8 @@ internal sealed class HistoryStore
 
     internal static BitmapSource ReadThumbnail(HistoryItem item)
     {
+        if (item.IsVideo)
+            return RecordingLibrary.ReadThumbnail(item);
         using var stream = new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         var thumbnail = new BitmapImage();
         thumbnail.BeginInit();

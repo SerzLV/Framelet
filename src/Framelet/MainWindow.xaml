@@ -123,7 +123,7 @@
                         </Grid>
                     </Border>
 
-                    <UniformGrid Columns="4" Margin="0,13,0,0">
+                    <UniformGrid x:Name="CaptureCards" Columns="5" Margin="0,13,0,0" SizeChanged="CaptureCards_SizeChanged">
 
                             <Button Style="{StaticResource BaseButton}" Click="Capture_Click" Tag="Screen" Padding="13,12" AutomationProperties.Name="{DynamicResource Ui.CaptureScreen}"
                                     HorizontalContentAlignment="Stretch" Margin="0,0,8,0">
@@ -141,7 +141,7 @@
                             </Button>
 
                             <Button Style="{StaticResource BaseButton}" Click="Capture_Click" Tag="Window" Padding="13,12" AutomationProperties.Name="{DynamicResource Ui.CaptureWindow}"
-                                    HorizontalContentAlignment="Stretch" Margin="4,0">
+                                    HorizontalContentAlignment="Stretch" Margin="2,0,6,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Border Background="#24313A" CornerRadius="8" Width="35" Height="35">
@@ -156,7 +156,7 @@
                             </Button>
 
                             <Button Style="{StaticResource BaseButton}" Click="Capture_Click" Tag="Delayed" Padding="13,12" AutomationProperties.Name="{DynamicResource Ui.CaptureDelayed}"
-                                    HorizontalContentAlignment="Stretch" Margin="4,0">
+                                    HorizontalContentAlignment="Stretch" Margin="4,0,4,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Border Background="#24313A" CornerRadius="8" Width="35" Height="35">
@@ -170,7 +170,7 @@
                                 </Grid>
                             </Button>
                             <Button Style="{StaticResource BaseButton}" Click="Capture_Click" Tag="Scrolling" Padding="13,12"
-                                    AutomationProperties.Name="{DynamicResource Ui.CaptureScrolling}" HorizontalContentAlignment="Stretch" Margin="8,0,0,0">
+                                    AutomationProperties.Name="{DynamicResource Ui.CaptureScrolling}" HorizontalContentAlignment="Stretch" Margin="6,0,2,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <Border Background="#24313A" CornerRadius="8" Width="35" Height="35">
@@ -180,6 +180,21 @@
                                         <TextBlock Text="{DynamicResource Ui.CaptureScrolling}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
                                         <TextBlock Text="{DynamicResource Ui.ScrollingDescription}" Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="11" Margin="0,2,0,0"/>
                                         <TextBlock x:Name="ScrollShortcutLabel" Foreground="{StaticResource Accent}" FontSize="11" Margin="0,3,0,0" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <Path Style="{StaticResource Icon}" Data="{StaticResource ForwardIcon}" Grid.Column="2" Width="12" Height="12" Stroke="#818F9E" Margin="2,0,0,0"/>
+                                </Grid>
+                            </Button>
+                            <Button Style="{StaticResource BaseButton}" Click="Capture_Click" Tag="Recording" Padding="13,12"
+                                    AutomationProperties.Name="{DynamicResource Ui.CaptureRecording}" HorizontalContentAlignment="Stretch" Margin="8,0,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Border Background="#24313A" CornerRadius="8" Width="35" Height="35">
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource RecordIcon}" Stroke="#D3FA85" Width="17" Height="17"/>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="10,0,5,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Ui.CaptureRecording}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Ui.RecordingDescription}" Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="11" Margin="0,2,0,0"/>
+                                        <TextBlock x:Name="RecordShortcutLabel" Foreground="{StaticResource Accent}" FontSize="11" Margin="0,3,0,0" Visibility="Collapsed"/>
                                     </StackPanel>
                                     <Path Style="{StaticResource Icon}" Data="{StaticResource ForwardIcon}" Grid.Column="2" Width="12" Height="12" Stroke="#818F9E" Margin="2,0,0,0"/>
                                 </Grid>
@@ -199,7 +214,7 @@
                                         <TextBox x:Name="HistorySearch" Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="0,0,3,0"
                                                  FontSize="13" VerticalContentAlignment="Center" TextChanged="HistorySearch_Changed"
                                                  KeyDown="HistorySearch_KeyDown" AutomationProperties.Name="{DynamicResource Ui.HistorySearch}"/>
-                                        <TextBlock Grid.Column="1" Text="{DynamicResource Ui.HistorySearch}" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock x:Name="HistorySearchHint" Grid.Column="1" Text="{DynamicResource Ui.HistorySearch}" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
                                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -269,6 +284,17 @@
                                 </ToggleButton>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{DynamicResource Ui.Recent}" FontWeight="Bold" FontSize="21" VerticalAlignment="Center"/>
+                                    <StackPanel x:Name="HistoryTabs" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+                                        <RadioButton x:Name="HistoryAllTab" GroupName="HistoryTabs" Style="{StaticResource OptionToggle}" IsChecked="True"
+                                                     Content="{DynamicResource Ui.HistoryTabAll}" Tag="All" Click="HistoryTab_Click"
+                                                     FontSize="12" MinWidth="46" Height="30" Margin="0,0,4,0"/>
+                                        <RadioButton x:Name="HistoryImagesTab" GroupName="HistoryTabs" Style="{StaticResource OptionToggle}"
+                                                     Content="{DynamicResource Ui.HistoryTabImages}" Tag="Images" Click="HistoryTab_Click"
+                                                     FontSize="12" MinWidth="46" Height="30" Margin="0,0,4,0"/>
+                                        <RadioButton x:Name="HistoryVideosTab" GroupName="HistoryTabs" Style="{StaticResource OptionToggle}"
+                                                     Content="{DynamicResource Ui.HistoryTabVideos}" Tag="Videos" Click="HistoryTab_Click"
+                                                     FontSize="12" MinWidth="46" Height="30"/>
+                                    </StackPanel>
                                     <TextBlock x:Name="HistoryCount" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 </StackPanel>
                             </DockPanel>
@@ -298,7 +324,7 @@
                             BorderThickness="1" CornerRadius="12" Padding="17" MinHeight="74" Margin="0,8,0,0">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="37" Height="37" Background="#222D36" CornerRadius="9">
-                                <Path Style="{StaticResource Icon}" Data="{StaticResource CropIcon}" Stroke="#A3AEBC"/>
+                                <Path x:Name="EmptyIcon" Style="{StaticResource Icon}" Data="{StaticResource CropIcon}" Stroke="#A3AEBC"/>
                             </Border>
                             <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="EmptyTitle" Text="{DynamicResource Ui.EmptyTitle}" FontWeight="SemiBold"/>
@@ -338,9 +364,35 @@
                                     <Button.ContextMenu>
                                         <ContextMenu Style="{StaticResource HistoryMenu}" HasDropShadow="True" Closed="HistoryMenu_Closed"
                                                      DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                            <MenuItem Style="{StaticResource HistoryMenuItem}" Header="{DynamicResource Ui.Copy}" Click="CopyHistory_Click">
+                                            <MenuItem Click="CopyHistory_Click">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource HistoryMenuItem}">
+                                                        <Setter Property="Header" Value="{DynamicResource Ui.Copy}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.IsVideo}" Value="True">
+                                                                <Setter Property="Header" Value="{DynamicResource Ui.HistoryCopyFile}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
                                                 <MenuItem.Icon>
                                                     <Path Style="{StaticResource Icon}" Data="{StaticResource CopyIcon}" Stroke="{StaticResource Muted}"
+                                                          Width="13" Height="13"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="{DynamicResource Ui.HistoryShowInFolder}" Click="ShowHistoryInFolder_Click">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource HistoryMenuItem}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.IsVideo}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
+                                                <MenuItem.Icon>
+                                                    <Path Style="{StaticResource Icon}" Data="{StaticResource FolderIcon}" Stroke="{StaticResource Muted}"
                                                           Width="13" Height="13"/>
                                                 </MenuItem.Icon>
                                             </MenuItem>
@@ -364,6 +416,24 @@
                                             <Border Margin="5" Background="{StaticResource Canvas}" CornerRadius="5">
                                                 <Image DataContext="{Binding Item}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
                                                        Loaded="HistoryThumbnail_Loaded" Unloaded="HistoryThumbnail_Unloaded"/>
+                                            </Border>
+                                            <Border Margin="10" Padding="6,2,7,2" CornerRadius="5" Background="#D90E141B" BorderBrush="#536174" BorderThickness="1"
+                                                    HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.IsVideo}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource PlayIcon}" Fill="{StaticResource Text}" Stretch="Uniform" Width="7" Height="8"
+                                                          VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                                    <TextBlock Text="{Binding Item.DurationLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Text}"/>
+                                                </StackPanel>
                                             </Border>
                                             <StackPanel Grid.Row="1" Margin="10,2,10,0">
                                                 <TextBlock Text="{Binding Item.DisplayName}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"/>
@@ -897,7 +967,7 @@
                 <Border Width="418" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="22"
                         Background="{StaticResource Panel}" BorderBrush="#475668" BorderThickness="1" CornerRadius="15">
                     <StackPanel>
-                        <TextBlock Text="{DynamicResource Ui.HistoryRenameTitle}" FontSize="21" FontWeight="Bold" Margin="0,0,0,14"/>
+                        <TextBlock x:Name="HistoryRenameHeading" Text="{DynamicResource Ui.HistoryRenameTitle}" FontSize="21" FontWeight="Bold" Margin="0,0,0,14"/>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" Text=".png" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="9,0,0,0"/>
                             <TextBox x:Name="HistoryNewName" FontSize="14" TextChanged="HistoryNewName_Changed"

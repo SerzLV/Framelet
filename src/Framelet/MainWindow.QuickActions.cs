@@ -194,7 +194,7 @@ public partial class MainWindow
 
     private Task OpenImageFileAsync(string path) => RunOperation(async () =>
     {
-        var saved = _recent.FirstOrDefault(item => string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
+        var saved = _recent.FirstOrDefault(item => !item.IsVideo && string.Equals(item.FilePath, path, StringComparison.OrdinalIgnoreCase));
         var document = saved is null ? new EditorDocument(await Task.Run(() => ImageFile.Open(path)))
             : await Task.Run(() => _history.OpenEditorDocument(saved.FilePath));
         if (!await SaveBeforeLeavingAsync())
@@ -248,7 +248,8 @@ public partial class MainWindow
 
     private async Task ExportSelectedFieldsAsync()
     {
-        var items = _filteredHistory.Where(item => _selectedHistoryPaths.Contains(item.FilePath)).ToArray();
+        // Recordings have no recognized fields.
+        var items = _filteredHistory.Where(item => !item.IsVideo && _selectedHistoryPaths.Contains(item.FilePath)).ToArray();
         if (_busy || items.Length == 0)
             return;
         var dialog = new SaveFileDialog
