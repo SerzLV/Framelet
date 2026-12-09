@@ -157,7 +157,8 @@ internal static class VideoEditing
         CancellationToken cancel)
     {
         // A GIF keeps one frame on screen for as long as nothing changes. Moving the camera needs pictures in between,
-        // so while effects are on, a held frame is shown again at this rate; unchanged repeats cost nothing.
+        // so while the camera moves a held frame is shown again at this rate, and once more where a cover or drawing
+        // appears or goes.
         const long effectStep = 10_000_000 / 15;
         GifWriter? gif = null;
         try
@@ -203,7 +204,7 @@ internal static class VideoEditing
             Add(frame, from, from + shift);
             if (effects is null || effects.IsEmpty)
                 return;
-            for (var time = from + effectStep; time < until; time += effectStep)
+            foreach (var time in effects.ChangesBetween(from, until, effectStep))
             {
                 cancel.ThrowIfCancellationRequested();
                 Add(frame, time, time + shift);

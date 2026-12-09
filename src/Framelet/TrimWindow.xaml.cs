@@ -196,7 +196,8 @@ internal partial class TrimWindow : Window
             Trace.WriteLine(ex);
             StatusText.Text = UiText.Get("TrimFailed");
             Progress.Visibility = Visibility.Collapsed;
-            SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = ZoomButton.IsEnabled = HideButton.IsEnabled = Lanes.IsEnabled = DrawPanel.IsEnabled = true;
+            SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = Lanes.IsEnabled = DrawPanel.IsEnabled = true;
+            ZoomButton.IsEnabled = HideButton.IsEnabled = _videoWidth > 0 && _videoHeight > 0;
             return null;
         }
         finally
@@ -315,7 +316,6 @@ internal partial class TrimWindow : Window
 
     private void Timeline_KeyDown(object sender, KeyEventArgs e)
     {
-        Pause();
         var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? TimeSpan.FromSeconds(1).Ticks : TimeSpan.FromMilliseconds(100).Ticks;
         switch (e.Key)
         {
@@ -355,6 +355,8 @@ internal partial class TrimWindow : Window
             default:
                 return;
         }
+        // Only keys that do something stop playback; Shift or Ctrl on their own do not.
+        Pause();
         e.Handled = true;
     }
 

@@ -19,6 +19,11 @@ internal partial class TrimWindow
     private bool _playing;
     private bool _usePlayer;
     private bool _playerFailed;
+    private bool _advancing;
+    private long _lastResync;
+    private static readonly long ResyncEvery = TimeSpan.FromSeconds(2).Ticks;
+    // The first check comes half a second in, once the player has had time to open the file.
+    private static readonly long FirstResync = TimeSpan.FromMilliseconds(500).Ticks - ResyncEvery;
 
     internal bool IsPlaying => _playing;
 
@@ -49,6 +54,7 @@ internal partial class TrimWindow
         _playing = true;
         _playFrom = _playhead;
         _playClock.Restart();
+        _lastResync = FirstResync;
         _usePlayer = !_playerFailed && !_source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
         if (_usePlayer)
         {
@@ -95,16 +101,30 @@ internal partial class TrimWindow
             Update();
             return;
         }
-        if (_usePlayer && _playClock.Elapsed > TimeSpan.FromMilliseconds(500) && Math.Abs(Player.Position.Ticks - time) > PlayerDrift)
+        // Put back in step at most every couple of seconds: a player that cannot keep up would otherwise be sought
+        // over and over and look frozen.
+        if (_usePlayer && _playClock.Elapsed.Ticks - _lastResync > ResyncEvery && Math.Abs(Player.Position.Ticks - time) > PlayerDrift)
+        {
             Player.Position = TimeSpan.FromTicks(time);
+            _lastResync = _playClock.Elapsed.Ticks;
+        }
         _playhead = time;
-        Update();
+        _advancing = true;
+        try
+        {
+            Update();
+        }
+        finally
+        {
+            _advancing = false;
+        }
     }
 
     private void Restart(long time)
     {
         _playFrom = time;
         _playClock.Restart();
+        _lastResync = FirstResync;
         if (_usePlayer)
             Player.Position = TimeSpan.FromTicks(time);
     }

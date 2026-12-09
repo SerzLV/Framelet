@@ -130,7 +130,7 @@
 
         <Border x:Name="PreviewArea" Grid.Row="1" Margin="62,14,16,0" Background="{StaticResource Canvas}" CornerRadius="8" ClipToBounds="True"
                 MouseLeftButtonDown="Preview_MouseDown" MouseMove="Preview_MouseMove" MouseLeftButtonUp="Preview_MouseUp"
-                SizeChanged="Preview_SizeChanged">
+                LostMouseCapture="Preview_LostMouseCapture" SizeChanged="Preview_SizeChanged">
             <Grid>
                 <!-- The stage carries the zoom, so covered areas move with the picture. -->
                 <Grid x:Name="StageFrame">

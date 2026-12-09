@@ -328,3 +328,55 @@ internal static partial class Program
         }
     }
 }
+
+internal static partial class Program
+{
+    private static void TrimWindowPicksWhatIsDrawn(string root)
+    {
+        var folder = Path.Combine(root, "TrimPick");
+        var mp4 = WriteCountingMp4(folder, audio: false);
+        var info = RecordingLibrary.ProbeMp4(mp4);
+        var red = System.Windows.Media.Color.FromRgb(255, 0, 0);
+        UseDispatcherContext();
+        var window = new TrimWindow(mp4, TimeSpan.FromSeconds(2), null, info.Width, info.Height);
+        try
+        {
+            window.Show();
+            window.Seek(TimeSpan.FromSeconds(0.5));
+            window.HideArea(new Drawing.Rectangle(70, 40, 20, 20));
+            // A big frame around the hidden area: its empty middle must not take the click.
+            window.AddDrawing(new MarkState(EditorTool.Rectangle, MarkState.Pack(red), 4, [new MarkPoint(20, 10), new MarkPoint(140, 100)], null, false));
+            Require(window.SelectAt(80, 50) && window.Effects.Hidden.Count == 1 && window.SelectAt(20, 50),
+                "A click inside an empty frame picks what is under it, and a click on its line picks the frame");
+            Require(!window.SelectAt(50, 30), "A click on nothing picks nothing, even inside a drawing's box");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        // Saving a GIF repeats a held picture only while the camera moves and where a cover starts or ends.
+        var zoom = new ZoomSegment(10_000_000, 20_000_000, 2, [new ZoomFocus(10_000_000, 10, 10)]);
+        var effects = new VideoEffects([zoom], [new HiddenArea(30_000_000, 35_000_000, new Drawing.Rectangle(0, 0, 4, 4))]);
+        var step = 10_000_000 / 15;
+        var still = effects.ChangesBetween(22_000_000, 29_000_000, step).ToList();
+        var cover = effects.ChangesBetween(29_000_000, 40_000_000, step).ToList();
+        var moving = effects.ChangesBetween(0, 30_000_000, step).ToList();
+        Require(still.Count == 0 && cover.SequenceEqual([30_000_000L, 35_000_000L]) && moving.Count >= 15 && moving.All(time => time > 0 && time < 30_000_000),
+            $"A held GIF picture is shown again only where the copy changes ({still.Count}, {cover.Count}, {moving.Count})");
+
+        // Reading on from the last picture gives the same frames as seeking to each one.
+        using var onwards = Mp4Reader.OpenVideo(mp4);
+        var same = true;
+        for (var time = 0L; time < 18_000_000; time += 333_333)
+        {
+            using var seeking = Mp4Reader.OpenVideo(mp4);
+            var expected = seeking.FrameAt(time)!;
+            var actual = onwards.FrameAt(time)!;
+            same &= expected.Time == actual.Time && expected.Pixels.AsSpan().SequenceEqual(actual.Pixels);
+        }
+        var back = onwards.FrameAt(2_000_000)!;
+        using var check = Mp4Reader.OpenVideo(mp4);
+        Require(same && back.Time == check.FrameAt(2_000_000)!.Time, "Playing an MP4 on reads the same pictures as seeking, also after going back");
+    }
+}

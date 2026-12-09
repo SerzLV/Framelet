@@ -95,7 +95,7 @@ internal sealed class RecordingTrack(int width, int height)
             if (!File.Exists(path))
                 return null;
             var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path));
-            if (stored is not { Version: 1, Width: > 0, Height: > 0 } || stored.Points.Length % 3 != 0 || stored.Clicks.Length % 4 != 0)
+            if (stored is not { Version: 1, Width: > 0, Height: > 0, Points: { } points, Clicks: { } clicks } || points.Length % 3 != 0 || clicks.Length % 4 != 0)
                 return null;
             var track = new RecordingTrack(stored.Width, stored.Height);
             for (var index = 0; index < stored.Points.Length; index += 3)

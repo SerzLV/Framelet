@@ -36,6 +36,38 @@ internal partial class TrimWindow
     private sealed class DrawnRange(long start, long end, MarkState mark) : EffectRange(start, end)
     {
         internal MarkState Mark = mark;
+        private MarkState? _drawnMark;
+        private DrawingGroup? _picture;
+        private DrawingImage? _image;
+
+        /// <summary>The drawing as shown on the picture; drawn again only when its mark changes, not on every update.</summary>
+        internal DrawingGroup Picture
+        {
+            get
+            {
+                if (_picture is null || !ReferenceEquals(_drawnMark, Mark))
+                {
+                    _picture = EditorSurface.DrawMarks([Mark]);
+                    _image = null;
+                    _drawnMark = Mark;
+                }
+                return _picture;
+            }
+        }
+
+        internal DrawingImage Image
+        {
+            get
+            {
+                var picture = Picture;
+                if (_image is null)
+                {
+                    _image = new DrawingImage(picture);
+                    _image.Freeze();
+                }
+                return _image;
+            }
+        }
     }
 
     internal int DrawingCount => _drawn.Count;
@@ -155,13 +187,12 @@ internal partial class TrimWindow
         var shown = _drawn.Where(drawing => drawing == _selected || (_playhead >= drawing.Start && _playhead < drawing.End)).ToList();
         foreach (var drawing in shown)
         {
-            var group = EditorSurface.DrawMarks([drawing.Mark]);
-            var bounds = group.Bounds;
+            var bounds = drawing.Picture.Bounds;
             if (bounds.IsEmpty)
                 continue;
             var image = new Image
             {
-                Source = new DrawingImage(group), Stretch = Stretch.Fill, Width = bounds.Width * scale, Height = bounds.Height * scale,
+                Source = drawing.Image, Stretch = Stretch.Fill, Width = bounds.Width * scale, Height = bounds.Height * scale,
                 // A selected drawing that is not on screen at the playhead is shown faintly, so it can be found.
                 Opacity = _playhead >= drawing.Start && _playhead < drawing.End ? 1 : 0.4, IsHitTestVisible = false
             };
@@ -232,13 +263,8 @@ internal partial class TrimWindow
             var drawing = _drawn[index];
             if (!Shown(drawing))
                 continue;
-            var bounds = EditorSurface.DrawMarks([drawing.Mark]).Bounds;
-            if (!bounds.IsEmpty)
-            {
-                bounds.Inflate(slack, slack);
-                if (bounds.Contains(point))
-                    return drawing;
-            }
+            if (Hits(drawing.Picture, point, slack))
+                return drawing;
         }
         for (var index = _hidden.Count - 1; index >= 0; index--)
         {
@@ -250,6 +276,46 @@ internal partial class TrimWindow
         return null;
     }
 
+    /// <summary>
+    /// True when <paramref name="point"/> is on a painted part of <paramref name="drawing"/> or within
+    /// <paramref name="slack"/> of it. Only what is drawn counts, so the empty middle of a long arrow or of a frame does
+    /// not hide what is under it.
+    /// </summary>
+    private static bool Hits(Drawing drawing, Point point, double slack)
+    {
+        if (!drawing.Bounds.IsEmpty && !Rect.Inflate(drawing.Bounds, slack, slack).Contains(point))
+            return false;
+        switch (drawing)
+        {
+            case DrawingGroup group:
+                if (group.Transform is { } transform && !transform.Value.IsIdentity)
+                {
+                    var inverse = transform.Value;
+                    if (!inverse.HasInverse)
+                        return false;
+                    inverse.Invert();
+                    point = inverse.Transform(point);
+                }
+                foreach (var child in group.Children)
+                {
+                    if (Hits(child, point, slack))
+                        return true;
+                }
+                return false;
+            case GeometryDrawing { Geometry: { } geometry } shape:
+                // A point test against a line widened by the slack is much cheaper than intersecting a circle.
+                if (shape.Pen is { } pen
+                    && geometry.StrokeContains(new Pen(null, pen.Thickness + 2 * slack) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, point))
+                    return true;
+                if (shape.Brush is null)
+                    return false;
+                return geometry.FillContains(point) || geometry.StrokeContains(new Pen(null, 2 * slack), point);
+            default:
+                // Text and anything else: its box is close enough.
+                return true;
+        }
+    }
+
     /// <summary>Moves the grabbed drawing or covered area by as much as the pointer moved, keeping it on the picture.</summary>
     private void MoveSelected(Point to)
     {
@@ -257,7 +323,7 @@ internal partial class TrimWindow
         switch (_moveItem)
         {
             case DrawnRange drawing:
-                var bounds = EditorSurface.DrawMarks([drawing.Mark]).Bounds;
+                var bounds = drawing.Picture.Bounds;
                 // At least a quarter of the drawing stays on the picture, so it cannot be lost off the edge.
                 if (!bounds.IsEmpty)
                 {

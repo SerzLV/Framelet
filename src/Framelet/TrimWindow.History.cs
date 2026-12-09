@@ -30,6 +30,9 @@ internal partial class TrimWindow
     internal bool CanUndo => _undo.Count > 0;
     internal bool CanRedo => _redo.Count > 0;
 
+    // Something is being dragged: undo waits until it is let go, so the drag is not left editing a removed object.
+    private bool Dragging => _dragging || _laneItem is not null || _draftStart is not null || _moveItem is not null;
+
     private EditState Capture()
     {
         var cuts = _cuts.Select(cut => cut.Range).ToArray();
@@ -69,7 +72,8 @@ internal partial class TrimWindow
     /// </summary>
     private void RecordChange()
     {
-        if (_dragging || _laneItem is not null || _draftStart is not null || _moveItem is not null)
+        // A playback tick only moves the playhead, so there is nothing to compare.
+        if (Dragging || _advancing)
             return;
         var current = Capture();
         if (_committed is null)
@@ -90,7 +94,7 @@ internal partial class TrimWindow
     /// <summary>Puts back the edit before the last change.</summary>
     internal void Undo()
     {
-        if (_saving || _undo.Last is not { } last || _committed is null)
+        if (_saving || Dragging || _undo.Last is not { } last || _committed is null)
             return;
         _undo.RemoveLast();
         _redo.Push(_committed);
@@ -100,7 +104,7 @@ internal partial class TrimWindow
     /// <summary>Applies again the change that was undone last.</summary>
     internal void Redo()
     {
-        if (_saving || !_redo.TryPop(out var next) || _committed is null)
+        if (_saving || Dragging || !_redo.TryPop(out var next) || _committed is null)
             return;
         _undo.AddLast(_committed);
         while (_undo.Count > HistoryLimit)

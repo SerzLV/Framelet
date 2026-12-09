@@ -130,6 +130,32 @@ internal sealed class VideoEffects(IReadOnlyList<ZoomSegment> zooms, IReadOnlyLi
     internal IReadOnlyList<DrawnLayer> Drawings { get; } = drawings ?? [];
     internal bool IsEmpty => Zooms.Count == 0 && Hidden.Count == 0 && Drawings.Count == 0;
 
+    /// <summary>
+    /// Times after <paramref name="from"/> and before <paramref name="until"/> where an unchanged source picture still
+    /// looks different: every <paramref name="step"/> while a zoom is on, and where a cover or drawing starts or ends.
+    /// </summary>
+    internal IEnumerable<long> ChangesBetween(long from, long until, long step)
+    {
+        if (until - from < 2)
+            return [];
+        var times = new SortedSet<long>();
+        foreach (var zoom in Zooms)
+        {
+            var first = Math.Max(from, zoom.Start);
+            var last = Math.Min(until, zoom.End);
+            for (var time = first; time < last; time += step)
+                times.Add(time);
+            // The frame where the camera is back out.
+            times.Add(last);
+        }
+        foreach (var (start, end) in Hidden.Select(area => (area.Start, area.End)).Concat(Drawings.Select(drawing => (drawing.Start, drawing.End))))
+        {
+            times.Add(start);
+            times.Add(end);
+        }
+        return times.GetViewBetween(from + 1, until - 1);
+    }
+
     /// <summary>The part of a <paramref name="width"/> × <paramref name="height"/> frame shown at <paramref name="time"/>.</summary>
     internal ZoomView View(long time, int width, int height)
     {

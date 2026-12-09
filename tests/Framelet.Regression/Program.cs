@@ -103,6 +103,7 @@ internal static partial class Program
                 TrimWindowUndoesEdits(directory.FullName);
                 TrimWindowDraws(directory.FullName);
                 TrimWindowMovesAndPlays(directory.FullName);
+                TrimWindowPicksWhatIsDrawn(directory.FullName);
                 RecordingSketchDrawsOverTheArea();
                 CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }

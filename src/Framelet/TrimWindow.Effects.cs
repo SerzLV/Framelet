@@ -288,16 +288,37 @@ internal partial class TrimWindow
         }
         if (_draftStart is null)
             return;
-        PreviewArea.ReleaseMouseCapture();
         var area = _draft;
         _drawingHidden = false;
         _draftStart = null;
         _draft = Drawing.Rectangle.Empty;
+        // Released only now: losing the capture with a draft still open throws the draft away.
+        PreviewArea.ReleaseMouseCapture();
         PreviewArea.Cursor = null;
         if (area.Width >= 4 && area.Height >= 4)
             HideArea(area);
         else
             Update();
+    }
+
+    /// <summary>
+    /// The window lost the mouse in the middle of a drag (Alt+Tab, a system dialog): a moved item stays where it got
+    /// to and an unfinished area is dropped, so nothing keeps following the pointer afterwards.
+    /// </summary>
+    private void Preview_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_moveItem is not null)
+        {
+            _moveItem = null;
+            RecordChange();
+            UpdateHistoryButtons();
+        }
+        if (_draftStart is not null)
+        {
+            _draftStart = null;
+            _draft = Drawing.Rectangle.Empty;
+            Update();
+        }
     }
 
     private void Preview_SizeChanged(object sender, SizeChangedEventArgs e) => ShowEffects();

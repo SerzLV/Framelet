@@ -119,10 +119,17 @@ internal sealed class Mp4Reader : IDisposable
     /// <summary>Moves to <paramref name="time"/>. Pictures start again from the key frame before it.</summary>
     internal unsafe void Seek(long time)
     {
+        _readAhead = null;
+        _lastShown = null;
         var reader = _reader ?? throw new ObjectDisposedException(nameof(Mp4Reader));
         var position = new PropVariant { Type = 20, Value = (ulong)Math.Max(0, time) };
         Check(reader.SetCurrentPosition(Guid.Empty, (IntPtr)(&position)));
     }
+
+    // What FrameAt showed last and the picture it read past, so playing forward needs no seeking.
+    private VideoFrame? _lastShown;
+    private VideoFrame? _readAhead;
+    private static readonly long ReadOnwards = TimeSpan.FromSeconds(2).Ticks;
 
     /// <summary>The next picture, or null at the end of the file.</summary>
     internal VideoFrame? ReadFrame()
@@ -163,17 +170,29 @@ internal sealed class Mp4Reader : IDisposable
     /// <summary>The picture shown at <paramref name="time"/>, or the last one when the time is past the end.</summary>
     internal VideoFrame? FrameAt(long time)
     {
-        Seek(time);
-        VideoFrame? shown = null;
         var halfFrame = (long)(5_000_000 / FramesPerSecond);
-        while (ReadFrame() is { } frame)
+        // Playing on: a picture a little after the last one is read on from there, which is far faster than seeking.
+        var onwards = _lastShown is not null && time >= _lastShown.Time && time - _lastShown.Time < ReadOnwards;
+        if (!onwards)
         {
+            Seek(time);
+            _lastShown = null;
+        }
+        var shown = _lastShown;
+        while ((_readAhead ?? ReadFrame()) is { } frame)
+        {
+            _readAhead = null;
             if (frame.Time > time + halfFrame && shown is not null)
+            {
+                // Kept for the next call, which most likely wants it.
+                _readAhead = frame;
                 break;
+            }
             shown = frame;
             if (frame.Time >= time - halfFrame)
                 break;
         }
+        _lastShown = shown;
         return shown;
     }
 
