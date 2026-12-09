@@ -57,7 +57,7 @@ public partial class MainWindow
         var format = _preferences.RecordingFormat == "gif" ? RecordingFormat.Gif : RecordingFormat.Mp4;
         var shortcut = _registered.ContainsKey(RecordShortcutId) ? CaptureGesture(RecordShortcutId).Display() : null;
         var window = new RecordingWindow(bounds, format, _preferences.RecordMicrophone, _preferences.RecordSystemAudio,
-            _history.RecordingsFolder, shortcut, RememberRecordingChoice);
+            _history.RecordingsFolder, shortcut, RememberRecordingChoice, RecordingSettings(bounds));
         _recording = window;
         RecordingResult? result;
         try
@@ -108,6 +108,12 @@ public partial class MainWindow
         else
             CaptureNotice.Show(message, area);
     }
+
+    /// <summary>The frame rates, quality and pointer highlight chosen in Settings.</summary>
+    private RecordingOptions RecordingSettings(Drawing.Rectangle bounds) => new(bounds, RecordingFormat.Mp4,
+        _preferences.RecordMicrophone, _preferences.RecordSystemAudio, _preferences.RecordingFps, _preferences.GifFps,
+        Enum.TryParse<RecordingQuality>(_preferences.RecordingQuality, ignoreCase: true, out var quality) ? quality : RecordingQuality.Standard,
+        _preferences.HighlightPointer);
 
     private void RememberRecordingChoice(RecordingFormat format, bool microphone, bool speakers)
         => TrySavePreferences(_preferences with

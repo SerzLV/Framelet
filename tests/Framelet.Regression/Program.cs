@@ -28,6 +28,12 @@ internal static partial class Program
             RecordingWritesPlayableMp4(directory.FullName);
             RecordingClockLeavesOutPauses();
             RecordingStartsWithThePicture();
+            RecordingOptionsFollowSettings();
+            PointerHighlightDrawsHaloAndRings();
+            RecordingReportsFileSize(directory.FullName);
+            VideoEditingTrimsAndConverts(directory.FullName);
+            VideoFramesKeepRowsAligned(directory.FullName);
+            UpdatesInstallOnlyCheckedFiles(directory.FullName);
             RecordingMixesSoundOnTheTimeline();
             RecordingWritesAnimatedGif(directory.FullName);
             OcrDistinguishesYearsFromPhones();
@@ -85,6 +91,8 @@ internal static partial class Program
                 RecordingCardIsOnTheHomeScreen(directory.FullName);
                 HistoryListsRecordings(directory.FullName);
                 HistoryTabsFilterKinds(directory.FullName);
+                RecordingSettingsAreSaved(directory.FullName);
+                TrimWindowSavesACopy(directory.FullName);
                 CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }
             finally

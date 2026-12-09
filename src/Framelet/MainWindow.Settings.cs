@@ -8,7 +8,7 @@ namespace Framelet;
 
 public partial class MainWindow
 {
-    private enum SettingsTab { General, Hotkeys, Ocr, OcrTemplates }
+    private enum SettingsTab { General, Hotkeys, Recording, Ocr, OcrTemplates }
 
     private void SettingsTab_Click(object sender, RoutedEventArgs e)
     {
@@ -25,15 +25,19 @@ public partial class MainWindow
         }
         if (tab == SettingsTab.Ocr)
             RefreshOcrModels();
+        if (tab == SettingsTab.Recording)
+            RefreshRecordingSettings();
         if (tab == SettingsTab.OcrTemplates)
             RefreshOcrTemplatesSettings();
 
         GeneralSettingsTab.IsChecked = tab == SettingsTab.General;
         HotkeysSettingsTab.IsChecked = tab == SettingsTab.Hotkeys;
+        RecordingSettingsTab.IsChecked = tab == SettingsTab.Recording;
         OcrSettingsTab.IsChecked = tab == SettingsTab.Ocr;
         OcrTemplatesSettingsTab.IsChecked = tab == SettingsTab.OcrTemplates;
         GeneralSettingsPage.Visibility = tab == SettingsTab.General ? Visibility.Visible : Visibility.Collapsed;
         HotkeysSettingsPage.Visibility = tab == SettingsTab.Hotkeys ? Visibility.Visible : Visibility.Collapsed;
+        RecordingSettingsPage.Visibility = tab == SettingsTab.Recording ? Visibility.Visible : Visibility.Collapsed;
         OcrSettingsPage.Visibility = tab == SettingsTab.Ocr ? Visibility.Visible : Visibility.Collapsed;
         OcrTemplatesSettingsPage.Visibility = tab == SettingsTab.OcrTemplates ? Visibility.Visible : Visibility.Collapsed;
     }

@@ -9,10 +9,23 @@ namespace Framelet.Recording;
 
 internal enum RecordingFormat { Mp4, Gif }
 
-internal sealed record RecordingOptions(Drawing.Rectangle Bounds, RecordingFormat Format, bool Microphone, bool SystemAudio)
+/// <summary>How much detail an MP4 keeps: Compact halves the bitrate, High doubles it.</summary>
+internal enum RecordingQuality { Compact, Standard, High }
+
+internal sealed record RecordingOptions(Drawing.Rectangle Bounds, RecordingFormat Format, bool Microphone, bool SystemAudio,
+    int Mp4FramesPerSecond = 30, int GifFramesPerSecond = 15, RecordingQuality Quality = RecordingQuality.Standard,
+    bool HighlightPointer = false)
 {
+    internal static readonly int[] Mp4Rates = [30, 60];
+    internal static readonly int[] GifRates = [10, 15, 20];
+
     internal bool HasAudio => Format == RecordingFormat.Mp4 && (Microphone || SystemAudio);
-    internal int FramesPerSecond => Format == RecordingFormat.Gif ? 15 : 30;
+
+    internal int FramesPerSecond => Format == RecordingFormat.Gif
+        ? Supported(GifFramesPerSecond, GifRates, 15)
+        : Supported(Mp4FramesPerSecond, Mp4Rates, 30);
+
+    private static int Supported(int value, int[] allowed, int fallback) => allowed.Contains(value) ? value : fallback;
 }
 
 internal sealed record RecordingResult(string Path, TimeSpan Duration, long Size);
@@ -38,6 +51,7 @@ internal sealed partial class ScreenRecorder
     private Thread? _captureThread;
     private volatile bool _stopping;
     private volatile bool _discard;
+    private volatile GifWriter? _gif;
     private Exception? _failure;
 
     private ScreenRecorder(RecordingOptions options, string path)
@@ -62,6 +76,26 @@ internal sealed partial class ScreenRecorder
     internal int FramesDropped { get; private set; }
     /// <summary>Total time spent copying the screen, in 100 ns units.</summary>
     internal long GrabTime { get; private set; }
+
+    /// <summary>How large the file being written is now, in bytes; 0 when Windows cannot tell.</summary>
+    internal long FileSize
+    {
+        get
+        {
+            // A GIF is written through a buffer, so the writer knows the size before Windows does.
+            if (_gif is { } gif)
+                return gif.Length;
+            try
+            {
+                var file = new FileInfo(_partPath);
+                return file.Exists ? file.Length : 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return 0;
+            }
+        }
+    }
 
     /// <summary>Opens the sound devices and the output file, then starts recording.</summary>
     internal static async Task<ScreenRecorder> StartAsync(RecordingOptions options, string path)
@@ -146,7 +180,7 @@ internal sealed partial class ScreenRecorder
         SetThreadExecutionState(continuous | displayRequired | systemRequired);
         try
         {
-            using var grabber = new FrameGrabber(_options.Bounds);
+            using var grabber = new FrameGrabber(_options.Bounds) { HighlightPointer = _options.HighlightPointer };
             var interval = 10_000_000L / _options.FramesPerSecond;
             var next = 0L;
             var length = grabber.Stride * grabber.Height;
@@ -197,9 +231,9 @@ internal sealed partial class ScreenRecorder
         {
             var bounds = _options.Bounds;
             if (_options.Format == RecordingFormat.Gif)
-                gif = new GifWriter(new FileStream(_partPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 16), bounds.Width, bounds.Height);
+                _gif = gif = new GifWriter(new FileStream(_partPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1 << 16), bounds.Width, bounds.Height);
             else
-                video = new Mp4Writer(_partPath, bounds.Width, bounds.Height, _options.FramesPerSecond, _mixer is not null);
+                video = new Mp4Writer(_partPath, bounds.Width, bounds.Height, _options.FramesPerSecond, _mixer is not null, _options.Quality);
         }
         catch (Exception ex)
         {
@@ -258,6 +292,7 @@ internal sealed partial class ScreenRecorder
         finally
         {
             video?.Dispose();
+            _gif = null;
             gif?.Dispose();
             _encoderDone.TrySetResult();
         }

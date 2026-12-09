@@ -18,7 +18,8 @@ internal sealed class Mp4Writer : IDisposable
     private readonly long _frameDuration;
     private IMFSinkWriter? _writer;
 
-    internal Mp4Writer(string path, int width, int height, int framesPerSecond, bool audio)
+    internal Mp4Writer(string path, int width, int height, int framesPerSecond, bool audio,
+        RecordingQuality quality = RecordingQuality.Standard)
     {
         if (width < 2 || height < 2)
             throw new ArgumentOutOfRangeException(nameof(width), "The recorded area is too small.");
@@ -38,7 +39,7 @@ internal sealed class Mp4Writer : IDisposable
             _writer = writer;
 
             var output = VideoType(VideoFormatH264);
-            Check(output.SetUINT32(AverageBitrate, Bitrate(Width, Height, framesPerSecond)));
+            Check(output.SetUINT32(AverageBitrate, Bitrate(Width, Height, framesPerSecond, quality)));
             Check(output.SetUINT32(Mpeg2Profile, 100));
             Check(writer.AddStream(output, out _videoStream));
             Marshal.ReleaseComObject(output);
@@ -103,8 +104,16 @@ internal sealed class Mp4Writer : IDisposable
     internal int Height { get; }
     internal bool HasAudio => _audioStream >= 0;
 
-    internal static int Bitrate(int width, int height, int framesPerSecond)
-        => (int)Math.Clamp(width * (long)height * framesPerSecond / 10, 1_000_000, 24_000_000);
+    internal static int Bitrate(int width, int height, int framesPerSecond, RecordingQuality quality = RecordingQuality.Standard)
+    {
+        var standard = width * (long)height * framesPerSecond / 10;
+        return quality switch
+        {
+            RecordingQuality.Compact => (int)Math.Clamp(standard / 2, 500_000, 12_000_000),
+            RecordingQuality.High => (int)Math.Clamp(standard * 2, 2_000_000, 48_000_000),
+            _ => (int)Math.Clamp(standard, 1_000_000, 24_000_000)
+        };
+    }
 
     /// <summary>Adds a top-down BGRA frame of the original size, shown from <paramref name="time"/> (in 100 ns units).</summary>
     internal unsafe void WriteFrame(ReadOnlySpan<byte> pixels, int stride, long time)

@@ -13,12 +13,17 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
     private readonly IntPtr _previous;
     private readonly byte* _bits;
     private List<DesktopDuplication>? _monitors;
-    // The pixels under the drawn cursor. A screen that did not change is not copied again, so the cursor is wiped
-    // off before the next frame instead of leaving a trail.
+    // The pixels under the drawn cursor, halo and click rings. A screen that did not change is not copied again, so
+    // they are wiped off before the next frame instead of leaving a trail.
     private const int CursorPatch = 256;
-    private readonly byte[] _underCursor = new byte[CursorPatch * CursorPatch * 4];
-    private Drawing.Rectangle _cursorArea;
+    private readonly List<byte[]> _patchBuffers = [];
+    private readonly List<Drawing.Rectangle> _patches = [];
+    private readonly List<Click> _clicks = [];
+    private bool _leftDown, _rightDown;
     private bool _disposed;
+
+    /// <summary>Draws a halo around the pointer and a ring for every click.</summary>
+    internal bool HighlightPointer { get; init; }
 
     internal FrameGrabber(Drawing.Rectangle bounds)
     {
@@ -52,7 +57,7 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         GdiFlush();
-        RestoreUnderCursor();
+        RestorePatches();
         var copied = _monitors is not null;
         foreach (var monitor in _monitors ?? [])
         {
@@ -74,6 +79,7 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
             const int sourceCopy = 0x00CC0020;
             BitBlt(_memory, 0, 0, _bounds.Width, _bounds.Height, _screen, _bounds.X, _bounds.Y, sourceCopy);
         }
+        GdiFlush();
         if (cursor)
             DrawCursor();
         GdiFlush();
@@ -84,7 +90,11 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
     {
         const int showing = 1, normal = 3;
         var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
-        if (!GetCursorInfo(ref info) || (info.Flags & showing) == 0 || info.Cursor == IntPtr.Zero)
+        if (!GetCursorInfo(ref info))
+            return;
+        if (HighlightPointer)
+            DrawHighlight(info.X - _bounds.X, info.Y - _bounds.Y, (info.Flags & showing) != 0);
+        if ((info.Flags & showing) == 0 || info.Cursor == IntPtr.Zero)
             return;
 
         var hotspotX = 0;
@@ -100,30 +110,79 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         }
         var x = info.X - hotspotX - _bounds.X;
         var y = info.Y - hotspotY - _bounds.Y;
-        if (x < _bounds.Width && y < _bounds.Height && x > -256 && y > -256)
+        if (x < _bounds.Width && y < _bounds.Height && x > -CursorPatch && y > -CursorPatch)
         {
-            SaveUnderCursor(Drawing.Rectangle.Intersect(new Drawing.Rectangle(x, y, CursorPatch, CursorPatch),
-                new Drawing.Rectangle(0, 0, _bounds.Width, _bounds.Height)));
+            SavePatch(new Drawing.Rectangle(x, y, CursorPatch, CursorPatch));
             DrawIconEx(_memory, x, y, info.Cursor, 0, 0, 0, IntPtr.Zero, normal);
         }
     }
 
-    private void SaveUnderCursor(Drawing.Rectangle area)
+    private void DrawHighlight(int x, int y, bool visible)
     {
-        _cursorArea = area;
-        var rowBytes = area.Width * 4;
-        for (var row = 0; row < area.Height; row++)
-            new ReadOnlySpan<byte>(_bits + (long)(area.Y + row) * Stride + area.X * 4L, rowBytes).CopyTo(_underCursor.AsSpan(row * rowBytes));
+        const int leftButton = 0x01, rightButton = 0x02;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp() * 10_000_000 / System.Diagnostics.Stopwatch.Frequency;
+        var left = (GetAsyncKeyState(leftButton) & 0x8000) != 0;
+        var right = (GetAsyncKeyState(rightButton) & 0x8000) != 0;
+        if (left && !_leftDown)
+            _clicks.Add(new Click(x, y, now, PointerHighlight.LeftClick));
+        if (right && !_rightDown)
+            _clicks.Add(new Click(x, y, now, PointerHighlight.RightClick));
+        _leftDown = left;
+        _rightDown = right;
+        _clicks.RemoveAll(click => now - click.Time > PointerHighlight.ClickDuration);
+
+        // Sizes follow the Windows pointer size, so the highlight grows with display scaling.
+        var scale = Math.Max(1, GetSystemMetrics(13) / 32d);
+        var frame = new Span<byte>(_bits, Stride * Height);
+        if (visible)
+        {
+            var radius = 20 * scale;
+            SavePatch(PointerHighlight.Bounds(x, y, radius));
+            var pressed = left || right;
+            PointerHighlight.Disc(frame, Width, Height, Stride, x, y, radius,
+                pressed ? PointerHighlight.Pressed : PointerHighlight.Halo, pressed ? 0.5 : 0.35);
+        }
+        foreach (var click in _clicks)
+        {
+            var (radius, opacity) = PointerHighlight.ClickRing(now - click.Time, scale);
+            SavePatch(PointerHighlight.Bounds(click.X, click.Y, radius + 3 * scale));
+            PointerHighlight.Ring(frame, Width, Height, Stride, click.X, click.Y, radius, 3 * scale, click.Shade, opacity);
+        }
     }
 
-    private void RestoreUnderCursor()
+    /// <summary>Keeps the pixels of an area that is about to be drawn over, so the next frame can put them back.</summary>
+    private void SavePatch(Drawing.Rectangle area)
     {
-        var area = _cursorArea;
-        _cursorArea = Drawing.Rectangle.Empty;
+        area = Drawing.Rectangle.Intersect(area, new Drawing.Rectangle(0, 0, _bounds.Width, _bounds.Height));
+        if (area.IsEmpty)
+            return;
+        var length = area.Width * area.Height * 4;
+        var index = _patches.Count;
+        if (index == _patchBuffers.Count)
+            _patchBuffers.Add(new byte[length]);
+        else if (_patchBuffers[index].Length < length)
+            _patchBuffers[index] = new byte[length];
+        _patches.Add(area);
         var rowBytes = area.Width * 4;
         for (var row = 0; row < area.Height; row++)
-            _underCursor.AsSpan(row * rowBytes, rowBytes).CopyTo(new Span<byte>(_bits + (long)(area.Y + row) * Stride + area.X * 4L, rowBytes));
+            new ReadOnlySpan<byte>(_bits + (long)(area.Y + row) * Stride + area.X * 4L, rowBytes).CopyTo(_patchBuffers[index].AsSpan(row * rowBytes));
     }
+
+    private void RestorePatches()
+    {
+        // Later patches may cover earlier drawing, so they are put back first.
+        for (var index = _patches.Count - 1; index >= 0; index--)
+        {
+            var area = _patches[index];
+            var rowBytes = area.Width * 4;
+            for (var row = 0; row < area.Height; row++)
+                _patchBuffers[index].AsSpan(row * rowBytes, rowBytes)
+                    .CopyTo(new Span<byte>(_bits + (long)(area.Y + row) * Stride + area.X * 4L, rowBytes));
+        }
+        _patches.Clear();
+    }
+
+    private readonly record struct Click(int X, int Y, long Time, PointerHighlight.Shade Shade);
 
     public void Dispose()
     {
@@ -185,6 +244,12 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         internal IntPtr Mask;
         internal IntPtr Color;
     }
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr GetDC(IntPtr window);

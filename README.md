@@ -67,23 +67,26 @@ Type a phrase you remember into history search, such as `Design review`. Framele
 | Feature | What you can do |
 | --- | --- |
 | **Screen capture** | Capture a region, the monitor under the pointer, or the active window. A region can span monitors. Click a highlighted window to select it, drag the frame to move it, or drag a corner to resize it. Repeat the last region with one shortcut, use delayed capture, or stitch together a long page with automatic or manual scrolling. |
-| **Screen recording** | Record an area, a window, or a whole screen as MP4 video at 30 frames per second or as a GIF. MP4 can include your microphone and computer sound, mixed into one track. Pause and resume, or delete the recording before it is saved. The panel and the frame around the area stay out of the video. Recordings are saved to **Videos\Framelet**. |
+| **Screen recording** | Record an area, a window, or a whole screen as MP4 video or as a GIF. MP4 can include your microphone and computer sound, mixed into one track. Pause and resume, watch the file size while you record, or delete the recording before it is saved. The panel and the frame around the area stay out of the video. **Highlight pointer and clicks** adds a soft halo around the pointer and a ring on every click. Under **Settings → Recording**, choose the folder (**Videos\Framelet** by default), 30 or 60 frames per second and quality for MP4, and the GIF frame rate. |
+| **Trim and convert** | Trim the start and end of a recording from the card menu: drag the handles on the timeline and save a shorter copy next to the original. **Save as GIF** turns an MP4 into a GIF. Hover over a video card to play a silent preview. |
 | **Capture toolbar** | After a `Print Screen` selection, annotate in place, copy text or a table, hide fields, save, or pin the screenshot over the spot where you took it. Choosing a drawing tool locks the frame. |
 | **Editor** | Add curved arrows, lines, circles, rectangles, text, and numbered markers. Select existing annotations to move them or change their color and thickness. Crop, zoom with the mouse wheel, and pan with the Hand tool. Open PNG, JPEG, BMP, GIF, TIFF, or WebP files, or drop one onto the window. |
 | **Text recognition** | Select and copy words directly from the screenshot. Auto OCR uses English, Latvian, and Russian by default. Choose a language in the editor or install more and customize Auto under **Settings → OCR**. Installed languages work offline. |
 | **Tables** | Copy a table from a screenshot as cells for Excel. |
 | **Detected fields** | Locate and copy recognized contact details, names, IBANs, amounts, and QR codes. Use **Hide fields** to choose which categories to cover before exporting. |
 | **History** | Screenshots and screen recordings in one list, with **All**, **Screenshots**, and **Videos** tabs. Search by name or recognized text, rename or copy an entry, recycle groups of items, or export screenshot fields to CSV. Reopen saved screenshots with editable annotations and up to ten undo steps. Recordings open in your video player. |
-| **System tray** | Start Framelet with Windows, capture from the tray, and reopen the latest screenshot. Set a shortcut to show or hide Framelet. The app remembers your language, window size, and four most recent annotation colors. Once a day it checks GitHub for a new release and marks the settings button when one is out. You can turn this off in **Settings**. |
+| **System tray** | Start Framelet with Windows, capture from the tray, and reopen the latest screenshot. Set a shortcut to show or hide Framelet. The app remembers your language, window size, and four most recent annotation colors. Once a day it checks GitHub for a new release and marks the settings button when one is out. **Update now** downloads the new version, checks its SHA-256 checksum, and restarts Framelet. You can turn the check off in **Settings**. After an unexpected error Framelet keeps running and writes the details to an error log. |
 
 The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 2.0.0 release notes](https://github.com/SerzLV/Framelet/releases/tag/v2.0.0)
 
 <details>
-<summary>Editor and history screenshots</summary>
+<summary>Editor, history, and recording screenshots</summary>
 
 ![Framelet editor highlighting detected invoice fields on the screenshot](docs/images/framelet-editor.png)
 
-![Framelet home screen showing capture modes, recent screenshots, and search](docs/images/framelet-history.png)
+![Framelet home screen with capture modes and a history of screenshots, an MP4 video, and a GIF](docs/images/framelet-history.png)
+
+![Framelet recording an area with the pointer highlighted and the panel showing time and file size](docs/images/framelet-recording.png)
 
 </details>
 
@@ -176,7 +179,7 @@ Changing the search preserves selected screenshots that still match. Use **Done*
 
 ## Screenshot storage
 
-Choose where to save PNGs in Settings. The default folder is `%LOCALAPPDATA%\Framelet\History`. Framelet includes screenshots from previously selected folders in its history. You can turn off automatic saving and still reopen your most recent capture until you quit. Screen recordings are saved to `Videos\Framelet` and appear in the same history.
+Choose where to save PNGs in Settings. The default folder is `%LOCALAPPDATA%\Framelet\History`. Framelet includes screenshots from previously selected folders in its history. You can turn off automatic saving and still reopen your most recent capture until you quit. Screen recordings are saved to `Videos\Framelet` by default and appear in the same history. If you choose another recordings folder, recordings from earlier folders stay in the history.
 
 The history list has no item limit. Framelet loads thumbnails as you scroll. Clearing history keeps the saved PNGs in your folders and clears the edit history and OCR index for those entries. The Recycle Bin restores the finished PNG. History search caches recognized text locally in Framelet's application data folder. Framelet can recognize new screenshots while you are away from the computer. Turn this off with **Recognize text for search in the background** in Settings.
 

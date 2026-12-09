@@ -19,17 +19,37 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
     private const int ThumbnailHeight = 240;
     private readonly object _gate = new();
     private Dictionary<string, Entry>? _index;
+    private string[] _folders = [folder];
 
-    internal string Folder { get; } = folder;
+    /// <summary>Where new recordings are saved.</summary>
+    internal string Folder { get; private set; } = folder;
+
+    /// <summary>Saves new recordings to <paramref name="current"/> and keeps listing the folders used before.</summary>
+    internal void Configure(string current, IReadOnlyCollection<string> listed)
+    {
+        lock (_gate)
+        {
+            Folder = current;
+            _folders = listed.Append(current).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
 
     internal static bool IsRecording(string path)
         => Path.GetExtension(path) is { } extension
            && (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || extension.Equals(".gif", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>True for a recording that sits directly in the recordings folder.</summary>
+    /// <summary>True for a recording that sits directly in one of the recordings folders.</summary>
     internal bool Contains(string path)
-        => IsRecording(path) && string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder)), StringComparison.OrdinalIgnoreCase);
+    {
+        if (!IsRecording(path))
+            return false;
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+        string[] folders;
+        lock (_gate)
+            folders = _folders;
+        return folders.Any(folder => string.Equals(directory, Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)),
+            StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Lists the recordings made after <paramref name="clearedUtc"/>; files that cannot be read are left out.</summary>
     internal IReadOnlyList<HistoryItem> Load(DateTime? clearedUtc)
@@ -40,24 +60,25 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
             var items = new List<HistoryItem>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var changed = false;
-            FileInfo[] files;
-            try
+            var files = new List<FileInfo>();
+            foreach (var folder in _folders)
             {
-                files = new DirectoryInfo(Folder).GetFiles();
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return [];
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Trace.WriteLine(ex);
-                return [];
+                try
+                {
+                    files.AddRange(new DirectoryInfo(folder).GetFiles());
+                }
+                catch (DirectoryNotFoundException)
+                {
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Trace.WriteLine(ex);
+                }
             }
 
             foreach (var file in files)
             {
-                if (!IsRecording(file.Name))
+                if (!IsRecording(file.Name) || seen.Contains(file.FullName))
                     continue;
                 seen.Add(file.FullName);
                 if (clearedUtc is { } cutoff && file.CreationTimeUtc <= cutoff)
@@ -140,34 +161,7 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
     }
 
     /// <summary>Decodes the first frame of an MP4 file, scaled down to at most <paramref name="maximumWidth"/> pixels.</summary>
-    private static unsafe byte[] CopyFrame(IMFSample sample, int width, int height, int stride)
-    {
-        Check(sample.ConvertToContiguousBuffer(out var buffer));
-        try
-        {
-            Check(buffer.Lock(out var data, out _, out _));
-            var pixels = new byte[width * height * 4];
-            try
-            {
-                // A negative stride means the rows are stored bottom-up.
-                var rowBytes = width * 4;
-                for (var y = 0; y < height; y++)
-                {
-                    var row = stride > 0 ? y : height - 1 - y;
-                    new ReadOnlySpan<byte>((byte*)data + (long)row * Math.Abs(stride), rowBytes).CopyTo(pixels.AsSpan(y * rowBytes));
-                }
-            }
-            finally
-            {
-                buffer.Unlock();
-            }
-            return pixels;
-        }
-        finally
-        {
-            Marshal.ReleaseComObject(buffer);
-        }
-    }
+    private static byte[] CopyFrame(IMFSample sample, int width, int height, int stride) => DecodedFrames.Copy(sample, width, height, stride);
 
     /// <summary>
     /// True for a black frame. H.264 leaves faint noise in it, and the mouse pointer is drawn on top, so a few bright pixels are allowed.

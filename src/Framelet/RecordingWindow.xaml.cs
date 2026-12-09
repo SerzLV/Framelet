@@ -19,10 +19,22 @@ internal partial class RecordingWindow : Window
 {
     private enum Stage { Setup, Countdown, Recording, Saving, Done }
 
+    // Chats and trackers often refuse files above 25 MB; the panel warns a little before that.
+    internal const long LargeGif = 20L * 1024 * 1024;
+    private static readonly System.Windows.Media.Brush WarningBrush = CreateWarningBrush();
+
+    private static System.Windows.Media.Brush CreateWarningBrush()
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xC4, 0x6B));
+        brush.Freeze();
+        return brush;
+    }
+
     private readonly Drawing.Rectangle _area;
     private readonly string _folder;
     private readonly string? _stopShortcut;
     private readonly Action<RecordingFormat, bool, bool> _remember;
+    private readonly RecordingOptions? _settings;
     private readonly TaskCompletionSource<RecordingResult?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private RecordingFrame? _frame;
@@ -32,12 +44,13 @@ internal partial class RecordingWindow : Window
     private bool _positionedByUser;
 
     internal RecordingWindow(Drawing.Rectangle area, RecordingFormat format, bool microphone, bool speakers, string folder,
-        string? stopShortcut, Action<RecordingFormat, bool, bool> remember)
+        string? stopShortcut, Action<RecordingFormat, bool, bool> remember, RecordingOptions? settings = null)
     {
         _area = area;
         _folder = folder;
         _stopShortcut = stopShortcut;
         _remember = remember;
+        _settings = settings;
         InitializeComponent();
         Mp4Format.IsChecked = format == RecordingFormat.Mp4;
         GifFormat.IsChecked = format == RecordingFormat.Gif;
@@ -163,7 +176,10 @@ internal partial class RecordingWindow : Window
             }
         }
 
-        var options = new RecordingOptions(_area, Format, MicrophoneToggle.IsChecked == true, SpeakersToggle.IsChecked == true);
+        var options = (_settings ?? new RecordingOptions(_area, Format, false, false)) with
+        {
+            Bounds = _area, Format = Format, Microphone = MicrophoneToggle.IsChecked == true, SystemAudio = SpeakersToggle.IsChecked == true
+        };
         try
         {
             _recorder = await ScreenRecorder.StartAsync(options, RecordingFiles.NewPath(_folder, Format));
@@ -311,7 +327,12 @@ internal partial class RecordingWindow : Window
         var elapsed = _recorder.Elapsed;
         ElapsedText.Text = elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
             : elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+        var size = _recorder.FileSize;
+        SizeText.Text = size > 0 ? UiText.Format("RecordSizeMegabytes", size / 1_048_576d) : "";
+        var largeGif = _recorder.Options.Format == RecordingFormat.Gif && size >= LargeGif;
+        SizeText.Foreground = largeGif ? WarningBrush : (System.Windows.Media.Brush)FindResource("Muted");
         RecordingHint.Text = _recorder.IsPaused ? UiText.Get("RecordPaused")
+            : largeGif ? UiText.Get("RecordGifLarge")
             : _stopShortcut is null ? UiText.Get(_recorder.Options.Format == RecordingFormat.Gif ? "RecordingGif" : "RecordingMp4")
             : UiText.Format("RecordStopShortcut", _stopShortcut);
     }

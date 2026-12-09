@@ -1,0 +1,76 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using Framelet.Recording;
+
+namespace Framelet;
+
+/// <summary>History actions for recordings: trim a copy and turn an MP4 into a GIF.</summary>
+public partial class MainWindow
+{
+    private readonly HashSet<string> _convertingVideos = new(StringComparer.OrdinalIgnoreCase);
+
+    private async void TrimHistory_Click(object sender, RoutedEventArgs e)
+    {
+        StopHistoryHover();
+        if (sender is not MenuItem { DataContext: HistoryCard { Item: { IsVideo: true } video } })
+            return;
+        if (!File.Exists(video.FilePath))
+        {
+            Report(UiText.Get("RecordOpenFailed"), true);
+            return;
+        }
+
+        var window = new TrimWindow(video.FilePath, video.Duration) { Owner = this };
+        if (window.ShowDialog() == true && window.Result is { } trimmed)
+        {
+            await AddRecordingToHistoryAsync(trimmed);
+            Report(UiText.Format("TrimSaved", Path.GetFileName(trimmed)));
+        }
+    }
+
+    private async void SaveHistoryAsGif_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: HistoryCard { Item: { IsMp4: true } video } })
+            await SaveAsGifAsync(video.FilePath);
+    }
+
+    /// <summary>Writes a GIF next to the MP4, showing progress in the status bar. Captures keep working meanwhile.</summary>
+    internal async Task<string?> SaveAsGifAsync(string source)
+    {
+        if (!_convertingVideos.Add(source))
+            return null;
+        var target = VideoEditing.NewPath(source, "", ".gif");
+        var name = Path.GetFileName(target);
+        var shown = -1;
+        var progress = new Progress<double>(value =>
+        {
+            var percent = (int)(value * 100);
+            if (percent == shown)
+                return;
+            shown = percent;
+            Report(UiText.Format("GifConverting", name, percent));
+        });
+        try
+        {
+            Report(UiText.Format("GifConverting", name, 0));
+            var rate = new RecordingOptions(default, RecordingFormat.Gif, false, false, GifFramesPerSecond: _preferences.GifFps).FramesPerSecond;
+            await Task.Run(() => VideoEditing.Mp4ToGif(source, target, rate, progress));
+            await AddRecordingToHistoryAsync(target);
+            var size = new FileInfo(target).Length;
+            Report(UiText.Format("GifSaved", name, UiText.Format("RecordSizeMegabytes", size / 1_048_576d)));
+            return target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
+                                       or InvalidDataException or NotSupportedException or FormatException or ArgumentException)
+        {
+            Trace.WriteLine(ex);
+            Report(UiText.Get("GifConvertFailed"), true);
+            return null;
+        }
+        finally
+        {
+            _convertingVideos.Remove(source);
+        }
+    }
+}

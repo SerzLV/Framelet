@@ -109,7 +109,11 @@
                     </Button>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="ElapsedText" FontSize="20" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ElapsedText" FontSize="20" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"/>
+                        <TextBlock x:Name="SizeText" Style="{StaticResource MutedText}" FontSize="12" Margin="8,0,0,3"
+                                   VerticalAlignment="Bottom" AutomationProperties.Name="{DynamicResource Ui.RecordFileSize}"/>
+                    </StackPanel>
                     <TextBlock x:Name="RecordingHint" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" MaxWidth="160"
                                HorizontalAlignment="Left"/>
                 </StackPanel>

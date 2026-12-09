@@ -15,7 +15,9 @@ internal sealed record Preferences(bool Hotkeys = true, bool KeepHistory = true,
     WorkspaceSize? WindowSize = null, PalettePreferences? Palette = null, DateTime? HistoryClearedUtc = null,
     Dictionary<int, TrayShortcut>? CaptureShortcuts = null, OcrTemplate[]? OcrTemplates = null,
     string[]? AutomaticOcrLanguages = null, bool BackgroundIndex = true, bool CheckUpdates = true,
-    string? RecordingFormat = null, bool RecordMicrophone = false, bool RecordSystemAudio = false, string? HistoryTab = null);
+    string? RecordingFormat = null, bool RecordMicrophone = false, bool RecordSystemAudio = false, string? HistoryTab = null,
+    string? RecordingFolder = null, string[]? RecordingFolders = null, int RecordingFps = 30, int GifFps = 15,
+    string? RecordingQuality = null, bool HighlightPointer = false);
 
 internal sealed record WorkspaceSize(double Width, double Height, bool Maximized)
 {
@@ -32,6 +34,7 @@ internal sealed record HistoryItem(string FilePath, DateTime CreatedUtc, int Wid
     private DateTime LocalDate => CreatedUtc.ToLocalTime();
 
     public bool IsVideo => Kind == HistoryKind.Video;
+    public bool IsMp4 => IsVideo && FilePath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
     public string FileName => Path.GetFileName(FilePath);
     public string DisplayName => !IsVideo && HistoryStore.TryReadLegacyTimestamp(FilePath, out _)
         ? HistoryStore.DefaultFileName(LocalDate)
@@ -71,14 +74,16 @@ internal sealed class HistoryStore
         _settingsPath = Path.Combine(data, "preferences.json");
         _textCache = new HistoryTextCache(Path.Combine(data, "OcrIndex"));
         // Tests pass their own data folder and must not list the recordings in the user's Videos folder.
-        _recordings = new RecordingLibrary(dataDirectory is null ? RecordingFiles.DefaultFolder : Path.Combine(data, "Recordings"),
-            Path.Combine(data, "RecordingIndex.json"));
+        DefaultRecordingsFolder = dataDirectory is null ? RecordingFiles.DefaultFolder : Path.Combine(data, "Recordings");
+        _recordings = new RecordingLibrary(DefaultRecordingsFolder, Path.Combine(data, "RecordingIndex.json"));
     }
 
     internal string DefaultFolder { get; }
     internal string Folder { get; private set; }
 
-    /// <summary>Where screen recordings are saved and listed from.</summary>
+    internal string DefaultRecordingsFolder { get; }
+
+    /// <summary>Where new screen recordings are saved. History also lists the folders used before.</summary>
     internal string RecordingsFolder => _recordings.Folder;
 
     /// <summary>The history entry for a recording that was just saved, or null when it cannot be read.</summary>
@@ -89,6 +94,9 @@ internal sealed class HistoryStore
         lock (_gate)
         {
             Folder = NormalizeFolder(preferences.StorageFolder) ?? DefaultFolder;
+            var recordings = NormalizeFolder(preferences.RecordingFolder) ?? DefaultRecordingsFolder;
+            _recordings.Configure(recordings, (preferences.RecordingFolders ?? []).Select(NormalizeFolder).OfType<string>()
+                .Append(DefaultRecordingsFolder).Append(recordings).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
             _historyClearedUtc = preferences.HistoryClearedUtc;
             _libraryFolders = (preferences.HistoryFolders ?? []).Select(NormalizeFolder).OfType<string>()
                 .Append(DefaultFolder).Append(Folder).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

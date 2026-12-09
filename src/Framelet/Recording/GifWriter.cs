@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Framelet.Recording;
 
@@ -17,6 +18,10 @@ internal sealed class GifWriter : IDisposable
     private const int ColorMask = 0xFFFFFF;
     private const int Unchanged = -1;
     private readonly Stream _output;
+    private long _length;
+
+    /// <summary>How many bytes the GIF has so far, counting what is still buffered; safe to read from another thread.</summary>
+    internal long Length => Interlocked.Read(ref _length);
     private readonly int _width;
     private readonly int _height;
     private readonly Palette _palette = new();
@@ -48,6 +53,7 @@ internal sealed class GifWriter : IDisposable
         Write([0x21, 0xFF, 0x0B]);
         Write("NETSCAPE2.0"u8);
         Write([0x03, 0x01, 0x00, 0x00, 0x00]);
+        _length = _output.CanSeek ? _output.Position : 0;
     }
 
     internal int FrameCount { get; private set; }
@@ -70,6 +76,8 @@ internal sealed class GifWriter : IDisposable
                 return;
             }
             WritePending(time);
+            if (_output.CanSeek)
+                Interlocked.Exchange(ref _length, _output.Position);
         }
         _pending = frame;
         _pendingTime = time;

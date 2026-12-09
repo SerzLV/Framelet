@@ -22,6 +22,8 @@ public partial class MainWindow
 
     private void HomeScroll_Changed(object sender, ScrollChangedEventArgs e)
     {
+        if (e.OriginalSource == HomeView && e.VerticalChange != 0)
+            StopHistoryHover();
         if (e.OriginalSource != HomeView || HistoryHeaderOffset is null)
             return;
 
@@ -33,6 +35,7 @@ public partial class MainWindow
 
     private void OpenHistoryMenu_Click(object sender, RoutedEventArgs e)
     {
+        StopHistoryHover();
         if (sender is not Button { Tag: Button { ContextMenu: { } menu } } anchor)
             return;
 
@@ -52,6 +55,7 @@ public partial class MainWindow
 
     private async void History_Click(object sender, RoutedEventArgs e)
     {
+        StopHistoryHover();
         if (_busy || sender is not Button { DataContext: HistoryCard card })
             return;
 
@@ -105,6 +109,7 @@ public partial class MainWindow
 
     private async void DeleteHistory_Click(object sender, RoutedEventArgs e)
     {
+        StopHistoryHover();
         if (sender is MenuItem { DataContext: HistoryCard { Item: var item } })
             await DeleteHistoryItemsAsync([item], HistorySearch);
     }
@@ -251,6 +256,7 @@ public partial class MainWindow
 
     private void RenameHistory_Click(object sender, RoutedEventArgs e)
     {
+        StopHistoryHover();
         if (_busy || sender is not MenuItem { DataContext: HistoryCard { Item: var item } })
             return;
 
@@ -412,6 +418,8 @@ public partial class MainWindow
     {
         if (!HomeView.IsVisible)
             FinishHistoryGesture(cancel: true);
+        if (!HomeView.IsVisible)
+            StopHistoryHover();
         RequestHistoryLayout();
         UpdateHistoryIndex();
     }

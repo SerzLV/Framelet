@@ -291,3 +291,92 @@ internal interface IMFSourceReader
     [PreserveSig] int GetServiceForStream(int streamIndex, in Guid service, in Guid riid, out IntPtr value);
     [PreserveSig] int GetPresentationAttribute(int streamIndex, in Guid key, out PropVariant value);
 }
+
+[ComImport, Guid("7DC9D5F9-9ED9-44ec-9BBF-0600BB589FBB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMF2DBuffer
+{
+    [PreserveSig] int Lock2D(out IntPtr scanline0, out int pitch);
+    [PreserveSig] int Unlock2D();
+    [PreserveSig] int GetScanline0AndPitch(out IntPtr scanline0, out int pitch);
+    [PreserveSig] int IsContiguousFormat(out int contiguous);
+    [PreserveSig] int GetContiguousLength(out int length);
+    [PreserveSig] int ContiguousCopyTo(IntPtr destination, int length);
+    [PreserveSig] int ContiguousCopyFrom(IntPtr source, int length);
+}
+
+/// <summary>Copies decoded RGB32 pictures out of Media Foundation samples.</summary>
+internal static class DecodedFrames
+{
+    /// <summary>
+    /// Copies a <paramref name="width"/> × <paramref name="height"/> picture as opaque top-down BGRA. Decoders pad frames
+    /// to whole 16-pixel blocks, and the stride in the media type does not always say so, so the buffer's own pitch is used.
+    /// </summary>
+    internal static unsafe byte[] Copy(IMFSample sample, int width, int height, int typeStride)
+    {
+        var pixels = new byte[width * height * 4];
+        MediaFoundation.Check(sample.GetBufferByIndex(0, out var buffer));
+        try
+        {
+            if (buffer is IMF2DBuffer twoD && twoD.Lock2D(out var scanline, out var pitch) >= 0)
+            {
+                try
+                {
+                    // Scanline 0 is the top row; a negative pitch walks up through a bottom-up buffer.
+                    for (var y = 0; y < height; y++)
+                        CopyRow((byte*)scanline + (long)y * pitch, pixels.AsSpan(y * width * 4, width * 4));
+                }
+                finally
+                {
+                    twoD.Unlock2D();
+                }
+                return pixels;
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(buffer);
+        }
+
+        MediaFoundation.Check(sample.ConvertToContiguousBuffer(out var contiguous));
+        try
+        {
+            MediaFoundation.Check(contiguous.Lock(out var data, out _, out var length));
+            try
+            {
+                var step = Math.Abs(typeStride);
+                // Without a 2D buffer the padding can only be worked out from the length.
+                foreach (var candidate in new[] { step, (width + 15) / 16 * 64, (width + 31) / 32 * 128 })
+                {
+                    if (candidate >= width * 4 && (length % candidate == 0) && length / candidate >= height)
+                    {
+                        step = candidate;
+                        break;
+                    }
+                }
+                var rows = Math.Max(length / Math.Max(step, 1), height);
+                for (var y = 0; y < height && (long)(typeStride > 0 ? y : rows - 1 - y) * step + width * 4 <= length; y++)
+                {
+                    var row = typeStride > 0 ? y : rows - 1 - y;
+                    CopyRow((byte*)data + (long)row * step, pixels.AsSpan(y * width * 4, width * 4));
+                }
+            }
+            finally
+            {
+                contiguous.Unlock();
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(contiguous);
+        }
+        return pixels;
+    }
+
+    private static unsafe void CopyRow(byte* source, Span<byte> target)
+    {
+        new ReadOnlySpan<byte>(source, target.Length).CopyTo(target);
+        // RGB32 leaves the fourth byte undefined; pictures are opaque.
+        for (var x = 3; x < target.Length; x += 4)
+            target[x] = 255;
+    }
+}

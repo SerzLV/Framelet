@@ -345,6 +345,7 @@
                                 <Grid Width="{x:Static local:HistoryViewport.CardWidth}" Height="{x:Static local:HistoryViewport.CardHeight}"
                                       Margin="0,0,10,10">
                                 <Button x:Name="HistoryTile" Padding="0" Click="History_Click"
+                                        MouseEnter="HistoryTile_MouseEnter" MouseLeave="HistoryTile_MouseLeave"
                                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                                         ToolTip="{Binding Item.Tooltip}" AutomationProperties.Name="{Binding Item.Tooltip}">
                                     <Button.Style>
@@ -396,6 +397,38 @@
                                                           Width="13" Height="13"/>
                                                 </MenuItem.Icon>
                                             </MenuItem>
+                                            <MenuItem Header="{DynamicResource Ui.HistoryTrim}" Click="TrimHistory_Click">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource HistoryMenuItem}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.IsVideo}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
+                                                <MenuItem.Icon>
+                                                    <Path Style="{StaticResource Icon}" Data="{StaticResource TrimIcon}" Stroke="{StaticResource Muted}"
+                                                          Width="13" Height="13"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="{DynamicResource Ui.HistorySaveGif}" Click="SaveHistoryAsGif_Click">
+                                                <MenuItem.Style>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource HistoryMenuItem}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Item.IsMp4}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </MenuItem.Style>
+                                                <MenuItem.Icon>
+                                                    <Path Style="{StaticResource Icon}" Data="{StaticResource GifIcon}" Stroke="{StaticResource Muted}"
+                                                          Width="13" Height="13"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
                                             <MenuItem Style="{StaticResource HistoryMenuItem}" Header="{DynamicResource Ui.HistoryRename}" Click="RenameHistory_Click">
                                                 <MenuItem.Icon>
                                                     <Path Style="{StaticResource Icon}" Data="{StaticResource PenIcon}" Stroke="{StaticResource Muted}"
@@ -413,9 +446,11 @@
                                     <Border CornerRadius="8" ClipToBounds="True">
                                         <Grid>
                                             <Grid.RowDefinitions><RowDefinition Height="103"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-                                            <Border Margin="5" Background="{StaticResource Canvas}" CornerRadius="5">
-                                                <Image DataContext="{Binding Item}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Loaded="HistoryThumbnail_Loaded" Unloaded="HistoryThumbnail_Unloaded"/>
+                                            <Border x:Name="ThumbnailFrame" Margin="5" Background="{StaticResource Canvas}" CornerRadius="5" ClipToBounds="True">
+                                                <Grid>
+                                                    <Image DataContext="{Binding Item}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+                                                           Loaded="HistoryThumbnail_Loaded" Unloaded="HistoryThumbnail_Unloaded"/>
+                                                </Grid>
                                             </Border>
                                             <Border Margin="10" Padding="6,2,7,2" CornerRadius="5" Background="#D90E141B" BorderBrush="#536174" BorderThickness="1"
                                                     HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False">
@@ -955,7 +990,7 @@
 
             <Border Grid.Row="2" Background="{StaticResource TitleBar}" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0">
                 <DockPanel Margin="19,0">
-                    <TextBlock x:Name="FooterHint" Text="{DynamicResource Ui.FooterRegion}" DockPanel.Dock="Right" Style="{StaticResource MutedText}"
+                    <TextBlock x:Name="FooterHint" DockPanel.Dock="Right" Style="{StaticResource MutedText}"
                                FontSize="11" VerticalAlignment="Center"/>
                     <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="StatusText" Text="{DynamicResource Ui.Ready}" Foreground="#C7D2DE" FontSize="11" VerticalAlignment="Center"
@@ -1000,7 +1035,7 @@
             </Grid>
 
             <Grid x:Name="SettingsLayer" Grid.Row="1" Panel.ZIndex="10" Background="#B00B1016" Visibility="Collapsed">
-                <Border Width="520" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="23"
+                <Border Width="600" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="23"
                         Background="{StaticResource Panel}" BorderBrush="#475668" BorderThickness="1" CornerRadius="15">
                     <Grid>
                         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -1021,6 +1056,9 @@
                             <RadioButton x:Name="HotkeysSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
                                          Content="{DynamicResource Ui.HotkeysSettings}" Tag="Hotkeys" Click="SettingsTab_Click"
                                          FontSize="13" MinWidth="96" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="RecordingSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
+                                         Content="{DynamicResource Ui.RecordingSettings}" Tag="Recording" Click="SettingsTab_Click"
+                                         FontSize="13" MinWidth="80" Margin="0,0,6,0"/>
                             <RadioButton x:Name="OcrSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
                                          Content="OCR" Tag="Ocr" Click="SettingsTab_Click" FontSize="13" MinWidth="74" Margin="0,0,6,0"/>
                             <RadioButton x:Name="OcrTemplatesSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
@@ -1092,6 +1130,65 @@
                         </DockPanel>
                         <TextBlock x:Name="WorkspaceShortcutStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
                                    Style="{StaticResource MutedText}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="RecordingSettingsPage" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                        <TextBlock Text="{DynamicResource Ui.RecordingFolderTitle}" FontWeight="SemiBold" Margin="0,1,0,6"/>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource Ui.ChooseStorageFolder}"
+                                    Padding="9,6" Margin="8,0,0,0" Click="ChooseRecordingFolder_Click"/>
+                            <Border CornerRadius="7" Background="{StaticResource Canvas}" Padding="9,4">
+                                <TextBlock x:Name="RecordingFolderPath" FontSize="12" Style="{StaticResource MutedText}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                           AutomationProperties.Name="{DynamicResource Ui.RecordingFolderTitle}"/>
+                            </Border>
+                        </DockPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource Ui.OpenFolder}" Click="OpenRecordingFolder_Click"/>
+                            <Button x:Name="ResetRecordingFolderButton" Style="{StaticResource GhostButton}" Content="{DynamicResource Ui.ResetStorageFolder}"
+                                    Click="ResetRecordingFolder_Click" Margin="4,0,0,0"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
+                        <DockPanel>
+                            <StackPanel x:Name="Mp4RateOptions" DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton GroupName="Mp4Rate" Style="{StaticResource OptionToggle}" Content="30" Tag="30" MinWidth="52"
+                                             FontSize="12" Click="RecordingSetting_Click"/>
+                                <RadioButton GroupName="Mp4Rate" Style="{StaticResource OptionToggle}" Content="60" Tag="60" MinWidth="52"
+                                             FontSize="12" Margin="5,0,0,0" Click="RecordingSetting_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Ui.RecordingMp4Rate}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,10,0,0">
+                            <StackPanel x:Name="QualityOptions" DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton GroupName="Mp4Quality" Style="{StaticResource OptionToggle}" Content="{DynamicResource Ui.RecordingQualityCompact}"
+                                             Tag="Compact" FontSize="12" Click="RecordingSetting_Click"/>
+                                <RadioButton GroupName="Mp4Quality" Style="{StaticResource OptionToggle}" Content="{DynamicResource Ui.RecordingQualityStandard}"
+                                             Tag="Standard" FontSize="12" Margin="5,0,0,0" Click="RecordingSetting_Click"/>
+                                <RadioButton GroupName="Mp4Quality" Style="{StaticResource OptionToggle}" Content="{DynamicResource Ui.RecordingQualityHigh}"
+                                             Tag="High" FontSize="12" Margin="5,0,0,0" Click="RecordingSetting_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Ui.RecordingQuality}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock x:Name="RecordingQualityHint" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}" Margin="0,7,0,0"/>
+                        <DockPanel Margin="0,12,0,0">
+                            <StackPanel x:Name="GifRateOptions" DockPanel.Dock="Right" Orientation="Horizontal">
+                                <RadioButton GroupName="GifRate" Style="{StaticResource OptionToggle}" Content="10" Tag="10" MinWidth="52"
+                                             FontSize="12" Click="RecordingSetting_Click"/>
+                                <RadioButton GroupName="GifRate" Style="{StaticResource OptionToggle}" Content="15" Tag="15" MinWidth="52"
+                                             FontSize="12" Margin="5,0,0,0" Click="RecordingSetting_Click"/>
+                                <RadioButton GroupName="GifRate" Style="{StaticResource OptionToggle}" Content="20" Tag="20" MinWidth="52"
+                                             FontSize="12" Margin="5,0,0,0" Click="RecordingSetting_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource Ui.RecordingGifRate}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock Text="{DynamicResource Ui.RecordingGifRateHint}" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}" Margin="0,7,0,0"/>
+                        <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
+                        <CheckBox x:Name="HighlightPointerSetting" Content="{DynamicResource Ui.HighlightPointer}" Margin="0,0,0,7"
+                                  Click="RecordingSetting_Click"/>
+                        <TextBlock Text="{DynamicResource Ui.HighlightPointerHint}" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}"/>
                         </StackPanel>
                         </ScrollViewer>
                         <ScrollViewer x:Name="OcrSettingsPage" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"

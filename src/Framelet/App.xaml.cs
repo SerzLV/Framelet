@@ -15,6 +15,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         var startInTray = e.Args.Any(arg => string.Equals(arg, LoginStartup.TrayArgument, StringComparison.OrdinalIgnoreCase));
+        // After an update the previous copy is still closing; it must let go of the single-instance lock first.
+        UpdateInstaller.WaitForPrevious(e.Args);
         _instance = new Mutex(false, @"Local\Framelet.Desktop.Instance", out var firstInstance);
         _showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Framelet.Desktop.Show");
         if (!firstInstance)
@@ -36,6 +38,11 @@ public partial class App : Application
             new WindowInteropHelper(workspace).EnsureHandle();
         else
             workspace.Show();
+        if (UpdateInstaller.WasUpdated(e.Args))
+        {
+            UpdateInstaller.RemoveLeftovers(UpdateInstaller.ReplaceableExecutable);
+            workspace.ReportUpdated();
+        }
         _ = RemoveOldCopiesAsync();
     }
 
@@ -46,6 +53,7 @@ public partial class App : Application
         try
         {
             BundleCleanup.RemoveOldCopies(AppContext.BaseDirectory, DateTime.UtcNow);
+            UpdateInstaller.RemoveLeftovers(UpdateInstaller.ReplaceableExecutable);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

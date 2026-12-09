@@ -19,8 +19,8 @@ internal static partial class UpdateCheck
 
     private static readonly HttpClient Client = CreateClient();
 
-    /// <summary>Returns the newer release version, or null when this copy is up to date.</summary>
-    internal static async Task<Version?> FindNewerAsync(CancellationToken cancel = default)
+    /// <summary>Returns the newer release, or null when this copy is up to date.</summary>
+    internal static async Task<UpdatePackage?> FindNewerAsync(CancellationToken cancel = default)
     {
         using var response = await Client.GetAsync(LatestRelease, HttpCompletionOption.ResponseHeadersRead, cancel);
         response.EnsureSuccessStatusCode();
@@ -37,7 +37,42 @@ internal static partial class UpdateCheck
                 throw new InvalidDataException("The release description is too large.");
             buffer.Write(chunk, 0, read);
         }
-        return Newer(buffer.ToArray(), Current);
+        return NewerPackage(buffer.ToArray(), Current);
+    }
+
+    /// <summary>
+    /// Reads a GitHub release description and returns the newer release with its download links. The links are null
+    /// when the release has no single-file EXE or checksums, and the release page is offered instead.
+    /// </summary>
+    internal static UpdatePackage? NewerPackage(ReadOnlyMemory<byte> json, Version current)
+    {
+        if (Newer(json, current) is not { } version)
+            return null;
+        using var document = JsonDocument.Parse(json);
+        Uri? executable = null, checksums = null;
+        var size = 0L;
+        if (document.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var asset in assets.EnumerateArray())
+            {
+                if (asset.ValueKind != JsonValueKind.Object
+                    || !asset.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
+                    || !asset.TryGetProperty("browser_download_url", out var link) || link.ValueKind != JsonValueKind.String
+                    || !Uri.TryCreate(link.GetString(), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps
+                    || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.Equals(name.GetString(), UpdateInstaller.ExecutableName, StringComparison.OrdinalIgnoreCase))
+                {
+                    executable = uri;
+                    size = asset.TryGetProperty("size", out var bytes) && bytes.TryGetInt64(out var value) ? value : 0;
+                }
+                else if (string.Equals(name.GetString(), UpdateInstaller.ChecksumsName, StringComparison.OrdinalIgnoreCase))
+                    checksums = uri;
+            }
+        }
+        return executable is not null && checksums is not null
+            ? new UpdatePackage(version, executable, size, checksums)
+            : new UpdatePackage(version, null, 0, null);
     }
 
     /// <summary>Reads a GitHub release description and returns its version when it is newer than <paramref name="current"/>.</summary>
