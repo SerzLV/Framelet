@@ -44,7 +44,7 @@ internal static class VideoEditing
     /// Joins the <paramref name="keep"/> parts of an MP4 or GIF, in order, into a new file. Everything between them is left out.
     /// </summary>
     internal static void Cut(string source, string target, IReadOnlyList<TimeRange> keep, IProgress<double>? progress = null,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, VideoEffects? effects = null)
     {
         if (keep.Count == 0 || keep.Any(part => part.End <= part.Start))
             throw new ArgumentException("Each part must end after it starts.", nameof(keep));
@@ -54,9 +54,9 @@ internal static class VideoEditing
                 throw new ArgumentException("The parts must be in order and must not overlap.", nameof(keep));
         }
         if (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
-            Write(target, part => CutGif(source, part, keep, progress, cancel));
+            Write(target, part => CutGif(source, part, keep, effects, progress, cancel));
         else
-            Write(target, part => CutMp4(source, part, keep, progress, cancel));
+            Write(target, part => CutMp4(source, part, keep, effects, progress, cancel));
     }
 
     /// <summary>
@@ -93,7 +93,8 @@ internal static class VideoEditing
         return path;
     }
 
-    private static void CutMp4(string source, string part, IReadOnlyList<TimeRange> keep, IProgress<double>? progress, CancellationToken cancel)
+    private static void CutMp4(string source, string part, IReadOnlyList<TimeRange> keep, VideoEffects? effects, IProgress<double>? progress,
+        CancellationToken cancel)
     {
         using var video = Mp4Reader.OpenVideo(source);
         using var sound = Mp4Reader.OpenSound(source);
@@ -120,13 +121,13 @@ internal static class VideoEditing
                     continue;
                 }
                 if (!wrote && before is not null && frame.Time > start)
-                    writer.WriteFrame(before.Pixels, before.Stride, offset);
-                writer.WriteFrame(frame.Pixels, frame.Stride, offset + frame.Time - start);
+                    writer.WriteFrame(Picture(before, start), before.Stride, offset);
+                writer.WriteFrame(Picture(frame, frame.Time), frame.Stride, offset + frame.Time - start);
                 wrote = true;
                 progress?.Report(Math.Clamp((offset + frame.Time - start) / (double)total, 0, 1));
             }
             if (!wrote && before is not null)
-                writer.WriteFrame(before.Pixels, before.Stride, offset);
+                writer.WriteFrame(Picture(before, start), before.Stride, offset);
 
             if (sound.HasSound)
             {
@@ -148,10 +149,16 @@ internal static class VideoEditing
             offset += end - start;
         }
         writer.Finish();
+
+        byte[] Picture(VideoFrame frame, long time) => effects?.Apply(frame, time) ?? frame.Pixels;
     }
 
-    private static void CutGif(string source, string part, IReadOnlyList<TimeRange> keep, IProgress<double>? progress, CancellationToken cancel)
+    private static void CutGif(string source, string part, IReadOnlyList<TimeRange> keep, VideoEffects? effects, IProgress<double>? progress,
+        CancellationToken cancel)
     {
+        // A GIF keeps one frame on screen for as long as nothing changes. Moving the camera needs pictures in between,
+        // so while effects are on, a held frame is shown again at this rate; unchanged repeats cost nothing.
+        const long effectStep = 10_000_000 / 15;
         GifWriter? gif = null;
         try
         {
@@ -159,25 +166,26 @@ internal static class VideoEditing
             var offset = 0L;
             foreach (var (start, end) in keep)
             {
-                VideoFrame? before = null;
-                var wrote = false;
+                VideoFrame? shown = null;
+                var shownFrom = start;
                 foreach (var frame in GifFrames.Read(source, cancel))
                 {
                     if (frame.Time >= end)
                         break;
                     if (frame.Time <= start)
                     {
-                        before = frame;
+                        // The picture on screen at the cut opens the part.
+                        shown = frame;
                         continue;
                     }
-                    if (!wrote && before is not null)
-                        Add(before, offset);
-                    Add(frame, offset + frame.Time - start);
-                    wrote = true;
+                    if (shown is not null)
+                        Show(shown, shownFrom, frame.Time, offset - start);
+                    shown = frame;
+                    shownFrom = frame.Time;
                     progress?.Report(Math.Clamp((offset + frame.Time - start) / (double)total, 0, 1));
                 }
-                if (!wrote && before is not null)
-                    Add(before, offset);
+                if (shown is not null)
+                    Show(shown, shownFrom, end, offset - start);
                 offset += end - start;
             }
             if (gif is null)
@@ -189,11 +197,24 @@ internal static class VideoEditing
             gif?.Dispose();
         }
 
-        void Add(VideoFrame frame, long time)
+        // Shows the frame from source time "from" until "until"; "shift" turns source times into times of the copy.
+        void Show(VideoFrame frame, long from, long until, long shift)
+        {
+            Add(frame, from, from + shift);
+            if (effects is null || effects.IsEmpty)
+                return;
+            for (var time = from + effectStep; time < until; time += effectStep)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Add(frame, time, time + shift);
+            }
+        }
+
+        void Add(VideoFrame frame, long sourceTime, long time)
         {
             gif ??= new GifWriter(new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16),
                 frame.Width, frame.Height);
-            gif.AddFrame(frame.Pixels, frame.Stride, time);
+            gif.AddFrame(effects?.Apply(frame, sourceTime) ?? frame.Pixels, frame.Stride, time);
         }
     }
 

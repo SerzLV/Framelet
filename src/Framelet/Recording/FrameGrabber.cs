@@ -108,14 +108,41 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         return new ReadOnlySpan<byte>(_bits, Stride * Height);
     }
 
+    /// <summary>
+    /// The pointer in the last frame grabbed with the cursor, relative to the area, and which buttons went down since
+    /// the frame before. Recordings keep it so the edit window can zoom in on clicks.
+    /// </summary>
+    internal PointerState Pointer { get; private set; }
+
+    internal readonly record struct PointerState(int X, int Y, bool Visible, bool LeftDown, bool RightDown, bool LeftClick, bool RightClick);
+
+    private PointerState PollPointer(in CursorInfo info)
+    {
+        const int showing = 1, leftButton = 0x01, rightButton = 0x02;
+        var leftState = GetAsyncKeyState(leftButton);
+        var rightState = GetAsyncKeyState(rightButton);
+        var left = (leftState & 0x8000) != 0;
+        var right = (rightState & 0x8000) != 0;
+        // The low bit says the button went down since the last check: a click shorter than one frame still counts.
+        var leftClick = (left || (leftState & 1) != 0) && !_leftDown;
+        var rightClick = (right || (rightState & 1) != 0) && !_rightDown;
+        _leftDown = left;
+        _rightDown = right;
+        return new PointerState(info.X - _bounds.X, info.Y - _bounds.Y, (info.Flags & showing) != 0, left, right, leftClick, rightClick);
+    }
+
     private void DrawCursor()
     {
         const int showing = 1, normal = 3;
         var info = new CursorInfo { Size = Marshal.SizeOf<CursorInfo>() };
         if (!GetCursorInfo(ref info))
+        {
+            Pointer = default;
             return;
+        }
+        Pointer = PollPointer(info);
         if (HighlightPointer)
-            DrawHighlight(info.X - _bounds.X, info.Y - _bounds.Y, (info.Flags & showing) != 0);
+            DrawHighlight(Pointer);
         if ((info.Flags & showing) == 0 || info.Cursor == IntPtr.Zero)
             return;
 
@@ -139,21 +166,15 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         }
     }
 
-    private void DrawHighlight(int x, int y, bool visible)
+    private void DrawHighlight(PointerState pointer)
     {
-        const int leftButton = 0x01, rightButton = 0x02;
+        var (x, y, visible) = (pointer.X, pointer.Y, pointer.Visible);
+        var (left, right) = (pointer.LeftDown, pointer.RightDown);
         var now = System.Diagnostics.Stopwatch.GetTimestamp() * 10_000_000 / System.Diagnostics.Stopwatch.Frequency;
-        var leftState = GetAsyncKeyState(leftButton);
-        var rightState = GetAsyncKeyState(rightButton);
-        var left = (leftState & 0x8000) != 0;
-        var right = (rightState & 0x8000) != 0;
-        // The low bit says the button went down since the last check: a click shorter than one frame still gets a ring.
-        if ((left || (leftState & 1) != 0) && !_leftDown)
+        if (pointer.LeftClick)
             _clicks.Add(new Click(x, y, now, PointerHighlight.LeftClick));
-        if ((right || (rightState & 1) != 0) && !_rightDown)
+        if (pointer.RightClick)
             _clicks.Add(new Click(x, y, now, PointerHighlight.RightClick));
-        _leftDown = left;
-        _rightDown = right;
         _clicks.RemoveAll(click => now - click.Time > PointerHighlight.ClickDuration);
 
         // Sizes follow the Windows pointer size, so the highlight grows with display scaling.

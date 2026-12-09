@@ -50,13 +50,17 @@ internal partial class TrimWindow : Window
         internal TimeRange Range => new(Start, End);
     }
 
-    internal TrimWindow(string source, TimeSpan duration)
+    internal TrimWindow(string source, TimeSpan duration, RecordingTrack? track = null, int width = 0, int height = 0)
     {
         _source = source;
+        _track = track;
+        _videoWidth = width;
+        _videoHeight = height;
         _duration = Math.Max(duration.Ticks, MinimumLength);
         _end = _duration;
         InitializeComponent();
         FileName.Text = Path.GetFileName(source);
+        InitializeEffects();
         _preview = new FramePreview(source, _duration, (time, picture) => Dispatcher.InvokeAsync(() =>
         {
             if (picture is not null)
@@ -71,6 +75,7 @@ internal partial class TrimWindow : Window
         Closed += (_, _) =>
         {
             _closed = true;
+            StopPlayer();
             _cancel.Cancel();
             _preview.Dispose();
             // Framelet may be quitting: give a cancelled save a moment to remove its unfinished file.
@@ -162,16 +167,23 @@ internal partial class TrimWindow : Window
         if (_saving || parts.Sum(part => part.Length) < MinimumLength)
             return null;
         _saving = true;
-        SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = false;
+        Pause();
+        SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = ZoomButton.IsEnabled = HideButton.IsEnabled = Lanes.IsEnabled = false;
+        SetDrawingHidden(false);
+        SetDrawTool(null);
+        DrawPanel.IsEnabled = false;
         Progress.Visibility = Visibility.Visible;
         StatusText.Text = UiText.Get("TrimSaving");
-        var target = VideoEditing.NewPath(_source, parts.Count > 1 ? "-edited" : "-trimmed", Path.GetExtension(_source));
+        var effects = Effects;
+        var target = VideoEditing.NewPath(_source, parts.Count > 1 || !effects.IsEmpty ? "-edited" : "-trimmed", Path.GetExtension(_source));
         var progress = new Progress<double>(value => Progress.Value = value);
         try
         {
-            _running = Task.Run(() => VideoEditing.Cut(_source, target, parts, progress, _cancel.Token));
+            _running = Task.Run(() => VideoEditing.Cut(_source, target, parts, progress, _cancel.Token, effects.IsEmpty ? null : effects));
             await _running;
             Result = target;
+            // A zoomed copy shows different pixels, so the pointer positions would no longer match it.
+            SavedTrack = effects.Zooms.Count == 0 ? _track?.Remap(parts) : null;
             return target;
         }
         catch (OperationCanceledException)
@@ -184,12 +196,13 @@ internal partial class TrimWindow : Window
             Trace.WriteLine(ex);
             StatusText.Text = UiText.Get("TrimFailed");
             Progress.Visibility = Visibility.Collapsed;
-            SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = true;
+            SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = ZoomButton.IsEnabled = HideButton.IsEnabled = Lanes.IsEnabled = DrawPanel.IsEnabled = true;
             return null;
         }
         finally
         {
             _saving = false;
+            UpdateHistoryButtons();
         }
     }
 
@@ -220,9 +233,39 @@ internal partial class TrimWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (HandleHistoryKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+        // Keys typed into a text on the picture are the text box's own.
+        if (_surface?.IsEditingText == true)
+            return;
+        if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && !_saving)
+        {
+            TogglePlay();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key is Key.Delete or Key.Back && _selected is not null && !_saving && RemoveSelected())
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Escape)
             return;
         e.Handled = true;
+        // Esc first stops selecting an area or drawing; only then does it close the window.
+        if (_drawingHidden && !_saving)
+        {
+            SetDrawingHidden(false);
+            return;
+        }
+        if (_drawTool is not null && !_saving)
+        {
+            SetDrawTool(null);
+            return;
+        }
         _cancel.Cancel();
         if (!_saving)
             DialogResult = false;
@@ -230,7 +273,9 @@ internal partial class TrimWindow : Window
 
     private void Timeline_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        Pause();
         Timeline.Focus();
+        _selected = null;
         var x = e.GetPosition(Timeline).X;
         (_grip, _gripCut) = GripAt(x);
         // A grabbed handle keeps its distance to the pointer, so it does not jump; a click elsewhere moves the playhead there.
@@ -255,14 +300,22 @@ internal partial class TrimWindow : Window
     {
         _dragging = false;
         Timeline.ReleaseMouseCapture();
+        RecordChange();
+        UpdateHistoryButtons();
     }
 
-    private void Timeline_LostMouseCapture(object sender, MouseEventArgs e) => _dragging = false;
+    private void Timeline_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        _dragging = false;
+        RecordChange();
+        UpdateHistoryButtons();
+    }
 
     private void Timeline_SizeChanged(object sender, SizeChangedEventArgs e) => Update();
 
     private void Timeline_KeyDown(object sender, KeyEventArgs e)
     {
+        Pause();
         var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? TimeSpan.FromSeconds(1).Ticks : TimeSpan.FromMilliseconds(100).Ticks;
         switch (e.Key)
         {
@@ -284,6 +337,17 @@ internal partial class TrimWindow : Window
                 break;
             case Key.X:
                 ToggleCut();
+                break;
+            case Key.Z:
+                ToggleZoom();
+                break;
+            case Key.H when HideButton.IsEnabled:
+                SetDrawingHidden(!_drawingHidden);
+                break;
+            case var key when Keyboard.Modifiers == ModifierKeys.None && EditorSurface.ToolForKey(key) is { } tool && DrawTools.Contains(tool):
+                SetDrawTool(tool);
+                break;
+            case Key.Delete or Key.Back when RemoveSelected():
                 break;
             case Key.Delete or Key.Back when CutAt(_playhead) is not null:
                 ToggleCut();
@@ -394,7 +458,12 @@ internal partial class TrimWindow : Window
         CutButtonIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, inside ? "UndoIcon" : "CutIcon");
         if (!_saving)
             SaveButton.IsEnabled = kept >= MinimumLength;
-        _preview.Request(_playhead);
+        UpdateEffects();
+        RecordChange();
+        UpdateHistoryButtons();
+        UpdatePlayButton();
+        if (!PlayerShowsPicture)
+            _preview.Request(_playhead);
     }
 
     private void DrawCuts()

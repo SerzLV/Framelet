@@ -28,7 +28,8 @@ internal sealed record RecordingOptions(Drawing.Rectangle Bounds, RecordingForma
     private static int Supported(int value, int[] allowed, int fallback) => allowed.Contains(value) ? value : fallback;
 }
 
-internal sealed record RecordingResult(string Path, TimeSpan Duration, long Size);
+/// <summary>A saved recording. <paramref name="Track"/> is where the pointer went and clicked, for zooming in later.</summary>
+internal sealed record RecordingResult(string Path, TimeSpan Duration, long Size, RecordingTrack? Track = null);
 
 /// <summary>
 /// Records an area of the screen into an MP4 or GIF file. One thread takes pictures at a steady rate, another encodes
@@ -53,6 +54,8 @@ internal sealed partial class ScreenRecorder
     private volatile bool _discard;
     private volatile GifWriter? _gif;
     private volatile SketchLayer? _sketch;
+    // Written only by the capture thread, and read after it has stopped.
+    private RecordingTrack? _track;
     private Exception? _failure;
 
     private ScreenRecorder(RecordingOptions options, string path)
@@ -150,7 +153,7 @@ internal sealed partial class ScreenRecorder
             throw _failure;
         }
         File.Move(_partPath, _path, overwrite: false);
-        return new RecordingResult(_path, Elapsed, new FileInfo(_path).Length);
+        return new RecordingResult(_path, Elapsed, new FileInfo(_path).Length, _track);
     }
 
     /// <summary>Stops without keeping anything.</summary>
@@ -192,6 +195,7 @@ internal sealed partial class ScreenRecorder
             var interval = 10_000_000L / _options.FramesPerSecond;
             var next = 0L;
             var length = grabber.Stride * grabber.Height;
+            var track = _track = new RecordingTrack(grabber.Width, grabber.Height);
             while (!_stopping)
             {
                 if (_clock.IsPaused)
@@ -210,6 +214,13 @@ internal sealed partial class ScreenRecorder
                 grabber.Sketch = _sketch;
                 var pixels = grabber.Grab(cursor: true);
                 GrabTime += RecordingClock.Now() - started;
+                if (grabber.Pointer is { Visible: true } pointer)
+                {
+                    if (pointer.LeftClick || pointer.RightClick)
+                        track.AddClick(position, pointer.X, pointer.Y, right: !pointer.LeftClick);
+                    else
+                        track.AddPosition(position, pointer.X, pointer.Y);
+                }
                 var copy = ArrayPool<byte>.Shared.Rent(length);
                 pixels.CopyTo(copy);
                 FramesCaptured++;

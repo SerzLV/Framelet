@@ -96,6 +96,13 @@ internal static partial class Program
                 RecordingSettingsAreSaved(directory.FullName);
                 TrimWindowSavesACopy(directory.FullName);
                 TrimWindowCancelStopsTheSave(directory.FullName);
+                RecordingTrackRoundTrips(directory.FullName);
+                AutoZoomFollowsClicks();
+                VideoEditingAppliesEffects(directory.FullName);
+                TrimWindowZoomsAndHides(directory.FullName);
+                TrimWindowUndoesEdits(directory.FullName);
+                TrimWindowDraws(directory.FullName);
+                TrimWindowMovesAndPlays(directory.FullName);
                 RecordingSketchDrawsOverTheArea();
                 CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }

@@ -91,9 +91,94 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
             }
             if (changed)
                 WriteIndex(index);
+            RemoveOldTracks(seen);
             return items;
         }
     }
+
+    private string TracksFolder => Path.Combine(Path.GetDirectoryName(indexPath)!, "RecordingTracks");
+
+    /// <summary>
+    /// Where the pointer track of <paramref name="video"/> is kept. It is named after the file's NTFS identity rather
+    /// than its name, so renaming or moving the video on the same drive, even in Explorer, keeps its track.
+    /// </summary>
+    internal string? TrackPath(string video) => FileIdentity(video) is { } id ? Path.Combine(TracksFolder, id + ".json") : null;
+
+    internal void SaveTrack(string video, RecordingTrack track)
+    {
+        try
+        {
+            if (TrackPath(video) is { } path)
+                track.Save(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without a track the recording still works; only zooming in on clicks is not offered.
+            Trace.WriteLine(ex);
+        }
+    }
+
+    internal RecordingTrack? LoadTrack(string video) => TrackPath(video) is { } path ? RecordingTrack.Load(path) : null;
+
+    /// <summary>
+    /// Removes tracks of recordings that are gone. Only tracks a month old are looked at, so a video that sits in the
+    /// Recycle Bin for a while still has its track when it is restored.
+    /// </summary>
+    private void RemoveOldTracks(IEnumerable<string> recordings)
+    {
+        try
+        {
+            var folder = new DirectoryInfo(TracksFolder);
+            if (!folder.Exists)
+                return;
+            var old = folder.GetFiles("*.json").Where(file => file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-30)).ToArray();
+            if (old.Length == 0)
+                return;
+            var kept = recordings.Select(FileIdentity).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in old.Where(file => !kept.Contains(Path.GetFileNameWithoutExtension(file.Name))))
+                file.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+        }
+    }
+
+    /// <summary>The volume serial number and file index of <paramref name="path"/>, or null when Windows does not give one.</summary>
+    internal static string? FileIdentity(string path)
+    {
+        try
+        {
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return GetFileInformationByHandle(handle, out var info)
+                ? $"{info.VolumeSerialNumber:x8}-{info.FileIndexHigh:x8}{info.FileIndexLow:x8}"
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine(ex);
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileInformation
+    {
+        internal uint Attributes;
+        internal long CreationTime;
+        internal long LastAccessTime;
+        internal long LastWriteTime;
+        internal uint VolumeSerialNumber;
+        internal uint FileSizeHigh;
+        internal uint FileSizeLow;
+        internal uint NumberOfLinks;
+        internal uint FileIndexHigh;
+        internal uint FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileInformation information);
 
     /// <summary>The history entry for one recording, such as the one just saved; null when it cannot be read.</summary>
     internal HistoryItem? Read(string path)

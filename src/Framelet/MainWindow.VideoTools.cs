@@ -25,9 +25,12 @@ public partial class MainWindow
             return;
         }
 
-        var window = new TrimWindow(video.FilePath, video.Duration) { Owner = this };
+        var track = await Task.Run(() => _history.LoadTrack(video.FilePath));
+        var window = new TrimWindow(video.FilePath, video.Duration, track, video.Width, video.Height) { Owner = this };
         if (window.ShowDialog() == true && window.Result is { } trimmed)
         {
+            if (window.SavedTrack is { } saved)
+                await Task.Run(() => _history.SaveTrack(trimmed, saved));
             await AddRecordingToHistoryAsync(trimmed);
             Report(UiText.Format("TrimSaved", Path.GetFileName(trimmed)));
         }

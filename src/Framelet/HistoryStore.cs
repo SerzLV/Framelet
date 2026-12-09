@@ -89,6 +89,11 @@ internal sealed class HistoryStore
     /// <summary>The history entry for a recording that was just saved, or null when it cannot be read.</summary>
     internal HistoryItem? ReadRecording(string path) => _recordings.Read(path);
 
+    /// <summary>Keeps where the pointer went in <paramref name="video"/>, for zooming in on clicks when it is edited.</summary>
+    internal void SaveTrack(string video, RecordingTrack track) => _recordings.SaveTrack(video, track);
+
+    internal RecordingTrack? LoadTrack(string video) => _recordings.LoadTrack(video);
+
     internal void ConfigureStorage(Preferences preferences)
     {
         lock (_gate)

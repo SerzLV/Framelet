@@ -79,6 +79,8 @@ public partial class MainWindow
         {
             Report(UiText.Format("RecordSavedAs", Path.GetFileName(result.Path)));
             RecordingResultWindow.Show(result, bounds);
+            if (result.Track is { } track)
+                await Task.Run(() => _history.SaveTrack(result.Path, track));
             await AddRecordingToHistoryAsync(result.Path);
         }
         else

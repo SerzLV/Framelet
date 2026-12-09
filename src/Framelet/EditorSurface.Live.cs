@@ -25,6 +25,19 @@ public sealed partial class EditorSurface
         return [.. marks];
     }
 
+    /// <summary>The marks as one drawing in picture pixels, without handles, to show over a video frame.</summary>
+    internal static DrawingGroup DrawMarks(IEnumerable<MarkState> marks)
+    {
+        var drawing = new DrawingGroup();
+        using (var context = drawing.Open())
+        {
+            foreach (var mark in marks)
+                DrawMark(context, Annotation.FromState(mark));
+        }
+        drawing.Freeze();
+        return drawing;
+    }
+
     /// <summary>
     /// Draws <paramref name="marks"/> for the video, each on its own transparent piece trimmed to where it is within a
     /// <paramref name="width"/> × <paramref name="height"/> area. Returns null when nothing shows. Safe on any thread.
