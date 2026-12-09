@@ -55,6 +55,8 @@ public partial class MainWindow : Window
         HistoryItems.ItemsSource = _historyCards;
         InitializeCaptureShortcuts();
         InitializeHistorySearch();
+        CrashGuard.Recovered += ReportRecoveredError;
+        Closed += (_, _) => CrashGuard.Recovered -= ReportRecoveredError;
         Language = XmlLanguage.GetLanguage(UiText.Culture.Name);
         EditorImage.Changed += EditorChanged;
         EditorImage.SelectionChanged += UpdateSelectionOptions;
@@ -835,13 +837,16 @@ public partial class MainWindow : Window
         RefreshStorageSetting();
         RefreshWorkspaceShortcut();
         UpdateLanguageOptions();
+        ErrorLogButton.Visibility = File.Exists(CrashGuard.LogPath) ? Visibility.Visible : Visibility.Collapsed;
         HomeView.IsEnabled = EditorView.IsEnabled = false;
         SettingsLayer.Visibility = Visibility.Visible;
         SelectSettingsTab(tab);
         if (tab == SettingsTab.Ocr)
             OcrCatalogSearch.Focus();
-        else
+        else if (tab == SettingsTab.Hotkeys)
             HotkeysSetting.Focus();
+        else
+            StartupSetting.Focus();
     }
 
     private void CloseSettings_Click(object sender, RoutedEventArgs e) => CloseSettings();
@@ -994,6 +999,21 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    /// <summary>After an unexpected error Framelet keeps running; this says so where the user is looking.</summary>
+    private void ReportRecoveredError()
+    {
+        var message = UiText.Get("UnexpectedError");
+        Report(message, true);
+        if (!IsVisible || WindowState == WindowState.Minimized)
+            CaptureNotice.Show(message);
+    }
+
+    private void ShowErrorLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (!RecordingFileActions.ShowInFolder(CrashGuard.LogPath))
+            Report(UiText.Get("ErrorLogMissing"), true);
+    }
+
     private void Report(string message, bool error = false)
     {
         StatusText.Text = message;
@@ -1041,6 +1061,9 @@ public partial class MainWindow : Window
                 ExternalException => UiText.Get("WindowsOperationFailure"),
                 _ => UiText.Get("OperationFailure")
             }, true);
+            // Errors nobody planned for are bugs; the log lets the user report them.
+            if (ex is not (UnauthorizedAccessException or IOException or UserFacingException or ExternalException))
+                CrashGuard.Log(ex, "Operation");
         }
         finally
         {

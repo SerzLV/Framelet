@@ -385,6 +385,7 @@
     <sys:String x:Key="Ui.PersonName">Name</sys:String>
     <sys:String x:Key="Ui.OcrTemplatePreview">Preview</sys:String>
     <sys:String x:Key="Ui.GeneralSettings">General</sys:String>
+    <sys:String x:Key="Ui.HotkeysSettings">Hotkeys</sys:String>
     <sys:String x:Key="Ui.OcrLanguageTitle">OCR language</sys:String>
     <sys:String x:Key="Ui.OcrSearchLanguages">Find a language</sys:String>
     <sys:String x:Key="Ui.OcrManageLanguages">Manage OCR languages…</sys:String>
@@ -458,4 +459,8 @@
     <sys:String x:Key="Ui.RecordSpeakersLost">The playback device was disconnected. Recording continues without computer sound.</sys:String>
     <sys:String x:Key="Ui.RecordFileFailed">Could not save the recording to Videos\Framelet.</sys:String>
     <sys:String x:Key="Ui.RecordFailed">Recording stopped because of an error.</sys:String>
+    <sys:String x:Key="Ui.UnexpectedError">Something went wrong, but Framelet kept running. The details are in the error log (Settings).</sys:String>
+    <sys:String x:Key="Ui.ErrorLog">Error log</sys:String>
+    <sys:String x:Key="Ui.ErrorLogTip">Show the file with errors Framelet recovered from. Attach it when you report a problem.</sys:String>
+    <sys:String x:Key="Ui.ErrorLogMissing">Could not open the error log.</sys:String>
 </ResourceDictionary>

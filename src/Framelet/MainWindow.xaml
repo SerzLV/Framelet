@@ -1009,12 +1009,18 @@
                                     AutomationProperties.Name="{DynamicResource Ui.CloseSettings}"><Path Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" /></Button>
                             <TextBlock x:Name="SettingsVersion" DockPanel.Dock="Right" Style="{StaticResource MutedText}"
                                        VerticalAlignment="Center" Margin="0,0,12,0" FontSize="12"/>
+                            <Button x:Name="ErrorLogButton" DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Padding="8,4" FontSize="12"
+                                    Margin="0,0,8,0" Visibility="Collapsed" Click="ShowErrorLog_Click"
+                                    Content="{DynamicResource Ui.ErrorLog}" ToolTip="{DynamicResource Ui.ErrorLogTip}"/>
                             <TextBlock Text="{DynamicResource Ui.Settings}" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
                         </DockPanel>
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,13">
                             <RadioButton x:Name="GeneralSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
                                          Content="{DynamicResource Ui.GeneralSettings}" Tag="General" Click="SettingsTab_Click"
                                          IsChecked="True" FontSize="13" MinWidth="96" Margin="0,0,6,0"/>
+                            <RadioButton x:Name="HotkeysSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
+                                         Content="{DynamicResource Ui.HotkeysSettings}" Tag="Hotkeys" Click="SettingsTab_Click"
+                                         FontSize="13" MinWidth="96" Margin="0,0,6,0"/>
                             <RadioButton x:Name="OcrSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
                                          Content="OCR" Tag="Ocr" Click="SettingsTab_Click" FontSize="13" MinWidth="74" Margin="0,0,6,0"/>
                             <RadioButton x:Name="OcrTemplatesSettingsTab" GroupName="SettingsTabs" Style="{StaticResource OptionToggle}"
@@ -1043,22 +1049,6 @@
                                        Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite"/>
                         </DockPanel>
                         <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
-                        <CheckBox x:Name="HotkeysSetting" Content="{DynamicResource Ui.Hotkeys}" Margin="0,0,0,7" Click="Preferences_Click"/>
-                        <TextBlock x:Name="HotkeysInfo" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}" LineHeight="19"/>
-                        <StackPanel x:Name="CaptureShortcutOptions"/>
-                        <TextBlock x:Name="CaptureShortcutStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
-                                   Style="{StaticResource MutedText}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
-                        <CheckBox x:Name="PrintScreenSetting" Content="{DynamicResource Ui.PrintScreen}" Margin="0,10,0,0" Click="Preferences_Click"/>
-                        <DockPanel Margin="0,10,0,0">
-                            <Button x:Name="WorkspaceShortcutButton" DockPanel.Dock="Right" MinWidth="115" Padding="9,5" Margin="10,0,0,0"
-                                    Click="WorkspaceShortcut_Click" ToolTip="{DynamicResource Ui.WorkspaceShortcutHint}"
-                                    AutomationProperties.Name="{DynamicResource Ui.WorkspaceShortcutTitle}"/>
-                            <TextBlock Text="{DynamicResource Ui.WorkspaceShortcutTitle}" TextWrapping="Wrap"
-                                       VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12"/>
-                        </DockPanel>
-                        <TextBlock x:Name="WorkspaceShortcutStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
-                                   Style="{StaticResource MutedText}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
-                        <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
                         <CheckBox x:Name="HistorySetting" Content="{DynamicResource Ui.KeepHistory}" Margin="0,0,0,7" Click="Preferences_Click"/>
                         <TextBlock Text="{DynamicResource Ui.HistoryArchiveHint}" FontSize="12" Style="{StaticResource MutedText}" TextWrapping="Wrap"/>
                         <TextBlock Text="{DynamicResource Ui.HistorySourceNote}" FontSize="12" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,3,0,0"/>
@@ -1081,6 +1071,27 @@
                                     Click="ResetStorageFolder_Click" Margin="4,0,0,0"/>
                             <Button x:Name="ClearHistoryButton" Style="{StaticResource GhostButton}" Content="{DynamicResource Ui.ClearHistory}" Click="ClearHistory_Click" Margin="4,0,0,0"/>
                         </StackPanel>
+                        </StackPanel>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="HotkeysSettingsPage" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                        <CheckBox x:Name="HotkeysSetting" Content="{DynamicResource Ui.Hotkeys}" Margin="0,1,0,7" Click="Preferences_Click"/>
+                        <TextBlock x:Name="HotkeysInfo" TextWrapping="Wrap" FontSize="12" Style="{StaticResource MutedText}" LineHeight="19"/>
+                        <StackPanel x:Name="CaptureShortcutOptions"/>
+                        <TextBlock x:Name="CaptureShortcutStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
+                                   Style="{StaticResource MutedText}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
+                        <Border Height="1" Background="{StaticResource Stroke}" Margin="0,15"/>
+                        <CheckBox x:Name="PrintScreenSetting" Content="{DynamicResource Ui.PrintScreen}" Click="Preferences_Click"/>
+                        <DockPanel Margin="0,12,0,0">
+                            <Button x:Name="WorkspaceShortcutButton" DockPanel.Dock="Right" MinWidth="115" Padding="9,5" Margin="10,0,0,0"
+                                    Click="WorkspaceShortcut_Click" ToolTip="{DynamicResource Ui.WorkspaceShortcutHint}"
+                                    AutomationProperties.Name="{DynamicResource Ui.WorkspaceShortcutTitle}"/>
+                            <TextBlock Text="{DynamicResource Ui.WorkspaceShortcutTitle}" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12"/>
+                        </DockPanel>
+                        <TextBlock x:Name="WorkspaceShortcutStatus" Visibility="Collapsed" TextWrapping="Wrap" FontSize="11"
+                                   Style="{StaticResource MutedText}" Margin="0,5,0,0" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
                         </ScrollViewer>
                         <ScrollViewer x:Name="OcrSettingsPage" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"

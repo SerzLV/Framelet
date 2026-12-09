@@ -212,6 +212,10 @@ Framelet is written in C# and WPF. `CaptureService` handles screen capture, `Scr
 
 OCR uses [Tesseract](https://github.com/charlesw/tesseract) and [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0) models under the [Apache 2.0 license](src/Framelet/Assets/Ocr/LICENSE). Framelet parses phone numbers with [libphonenumber-csharp](https://www.nuget.org/packages/libphonenumber-csharp/9.0.43) using the Windows region setting. [ZXing.Net](https://github.com/micjahn/ZXing.Net) reads QR codes.
 
+## Report a problem
+
+If something goes wrong, Framelet keeps running and writes the details to `%LOCALAPPDATA%\Framelet\Logs\errors.log`. Open it with **Settings → Error log** and attach it to an [issue](https://github.com/SerzLV/Framelet/issues). The log stays on your computer; Framelet never sends it anywhere.
+
 ## License
 
 Framelet is available under the Apache License 2.0. See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md).

@@ -85,6 +85,7 @@ internal static partial class Program
                 RecordingCardIsOnTheHomeScreen(directory.FullName);
                 HistoryListsRecordings(directory.FullName);
                 HistoryTabsFilterKinds(directory.FullName);
+                CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }
             finally
             {

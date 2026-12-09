@@ -102,8 +102,18 @@ internal static partial class Program
             Require(general.IsChecked == true && generalPage.Visibility == Visibility.Visible
                 && ocrPage.Visibility == Visibility.Collapsed && label.Text == "Auto",
                 "General settings open by default and the editor starts in Auto");
+            var hotkeys = (RadioButton)window.FindName("HotkeysSettingsTab");
+            var hotkeysPage = (ScrollViewer)window.FindName("HotkeysSettingsPage");
+            var hotkeysSetting = (CheckBox)window.FindName("HotkeysSetting");
+            var shortcuts = (StackPanel)window.FindName("CaptureShortcutOptions");
+            Require(hotkeysPage.Visibility == Visibility.Collapsed && InLogicalTree(hotkeysPage, hotkeysSetting)
+                && InLogicalTree(hotkeysPage, shortcuts) && !InLogicalTree(generalPage, hotkeysSetting),
+                "Hotkeys live on their own settings tab, not on General");
+            hotkeys.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
+            Require(hotkeys.IsChecked == true && hotkeysPage.Visibility == Visibility.Visible && generalPage.Visibility == Visibility.Collapsed
+                && shortcuts.Children.Count > 0, "The Hotkeys tab shows the shortcut list and hides general settings");
             ocr.RaiseEvent(new RoutedEventArgs(RadioButton.ClickEvent));
-            Require(ocr.IsChecked == true && ocrPage.Visibility == Visibility.Visible && generalPage.Visibility == Visibility.Collapsed,
+            Require(ocr.IsChecked == true && hotkeysPage.Visibility == Visibility.Collapsed && ocrPage.Visibility == Visibility.Visible && generalPage.Visibility == Visibility.Collapsed,
                 "The OCR tab shows language settings and hides general settings");
             search.Text = "Deutsch";
             Require(OcrLanguages.IsInstalled(OcrLanguages.Find("deu")!) || catalog.Items.Cast<OcrLanguage>().Any(model => model.Code == "deu"),
@@ -129,5 +139,16 @@ internal static partial class Program
             window.Close();
             OcrService.ConfigureAutomaticLanguages(null);
         }
+    }
+}
+
+internal static partial class Program
+{
+    private static bool InLogicalTree(DependencyObject ancestor, DependencyObject element)
+    {
+        for (var current = element; current is not null; current = LogicalTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, ancestor))
+                return true;
+        return false;
     }
 }

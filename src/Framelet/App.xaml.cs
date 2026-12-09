@@ -25,6 +25,7 @@ public partial class App : Application
             return;
         }
 
+        CrashGuard.Install(this);
         InitialForeground = Native.GetForegroundWindow();
         base.OnStartup(e);
         var workspace = new MainWindow();

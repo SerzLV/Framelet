@@ -212,6 +212,10 @@ dotnet run -c Release --project tests/Framelet.Regression
 
 Для OCR используются [Tesseract](https://github.com/charlesw/tesseract) и модели [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0) с [лицензией Apache 2.0](src/Framelet/Assets/Ocr/LICENSE). Номера телефонов разбираются с учётом региона Windows через [libphonenumber-csharp](https://www.nuget.org/packages/libphonenumber-csharp/9.0.43). QR-коды читает [ZXing.Net](https://github.com/micjahn/ZXing.Net).
 
+## Сообщить о проблеме
+
+Если что-то пошло не так, Framelet продолжает работать и записывает подробности в `%LOCALAPPDATA%\Framelet\Logs\errors.log`. Откройте его через **Настройки → Журнал ошибок** и приложите к [issue](https://github.com/SerzLV/Framelet/issues). Журнал хранится только на вашем компьютере, Framelet никуда его не отправляет.
+
 ## Лицензия
 
 Framelet распространяется по Apache License 2.0. См. [LICENSE](LICENSE) и [лицензии сторонних компонентов](THIRD-PARTY-NOTICES.md).

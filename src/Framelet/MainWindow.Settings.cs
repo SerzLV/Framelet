@@ -8,7 +8,7 @@ namespace Framelet;
 
 public partial class MainWindow
 {
-    private enum SettingsTab { General, Ocr, OcrTemplates }
+    private enum SettingsTab { General, Hotkeys, Ocr, OcrTemplates }
 
     private void SettingsTab_Click(object sender, RoutedEventArgs e)
     {
@@ -18,7 +18,7 @@ public partial class MainWindow
 
     private void SelectSettingsTab(SettingsTab tab)
     {
-        if (tab != SettingsTab.General)
+        if (tab != SettingsTab.Hotkeys)
         {
             StopRecordingWorkspaceShortcut();
             StopRecordingCaptureShortcut();
@@ -29,9 +29,11 @@ public partial class MainWindow
             RefreshOcrTemplatesSettings();
 
         GeneralSettingsTab.IsChecked = tab == SettingsTab.General;
+        HotkeysSettingsTab.IsChecked = tab == SettingsTab.Hotkeys;
         OcrSettingsTab.IsChecked = tab == SettingsTab.Ocr;
         OcrTemplatesSettingsTab.IsChecked = tab == SettingsTab.OcrTemplates;
         GeneralSettingsPage.Visibility = tab == SettingsTab.General ? Visibility.Visible : Visibility.Collapsed;
+        HotkeysSettingsPage.Visibility = tab == SettingsTab.Hotkeys ? Visibility.Visible : Visibility.Collapsed;
         OcrSettingsPage.Visibility = tab == SettingsTab.Ocr ? Visibility.Visible : Visibility.Collapsed;
         OcrTemplatesSettingsPage.Visibility = tab == SettingsTab.OcrTemplates ? Visibility.Visible : Visibility.Collapsed;
     }

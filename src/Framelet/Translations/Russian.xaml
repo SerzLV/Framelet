@@ -385,6 +385,7 @@
     <sys:String x:Key="Ui.PersonName">Имя</sys:String>
     <sys:String x:Key="Ui.OcrTemplatePreview">Предпросмотр</sys:String>
     <sys:String x:Key="Ui.GeneralSettings">Общие</sys:String>
+    <sys:String x:Key="Ui.HotkeysSettings">Горячие клавиши</sys:String>
     <sys:String x:Key="Ui.OcrLanguageTitle">Язык OCR</sys:String>
     <sys:String x:Key="Ui.OcrSearchLanguages">Найти язык</sys:String>
     <sys:String x:Key="Ui.OcrManageLanguages">Управление языками OCR…</sys:String>
@@ -485,4 +486,8 @@
     <sys:String x:Key="Ui.RecordSpeakersLost">Устройство воспроизведения отключилось. Запись продолжается без звука компьютера.</sys:String>
     <sys:String x:Key="Ui.RecordFileFailed">Не удалось сохранить запись в папку «Видео\Framelet».</sys:String>
     <sys:String x:Key="Ui.RecordFailed">Запись остановлена из-за ошибки.</sys:String>
+    <sys:String x:Key="Ui.UnexpectedError">Что-то пошло не так, но Framelet продолжает работать. Подробности — в журнале ошибок (Настройки).</sys:String>
+    <sys:String x:Key="Ui.ErrorLog">Журнал ошибок</sys:String>
+    <sys:String x:Key="Ui.ErrorLogTip">Показать файл с ошибками, после которых Framelet продолжил работу. Приложите его, когда сообщаете о проблеме.</sys:String>
+    <sys:String x:Key="Ui.ErrorLogMissing">Не удалось открыть журнал ошибок.</sys:String>
 </ResourceDictionary>
