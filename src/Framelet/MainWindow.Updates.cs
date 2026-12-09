@@ -35,7 +35,7 @@ public partial class MainWindow
     }
 
     /// <summary>True when the update can replace this EXE; otherwise the release page is opened.</summary>
-    private bool CanInstallUpdate => _availableUpdate is { CanInstall: true } && UpdateInstaller.ReplaceableExecutable is not null;
+    private bool CanInstallUpdate => _availableUpdate is { CanInstall: true } && UpdateInstaller.InstallableExecutable is not null;
 
     private async Task CheckForUpdatesAsync(bool manual)
     {
@@ -133,7 +133,7 @@ public partial class MainWindow
     /// <summary>Downloads and checks the new EXE, then closes Framelet so the new version starts in its place.</summary>
     private async Task InstallUpdateAsync()
     {
-        if (_availableUpdate is not { } package || UpdateInstaller.ReplaceableExecutable is not { } executable)
+        if (_availableUpdate is not { } package || UpdateInstaller.InstallableExecutable is not { } executable)
             return;
 
         _updateProgress = 0;

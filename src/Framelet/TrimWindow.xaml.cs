@@ -37,6 +37,8 @@ internal partial class TrimWindow : Window
     private long _grabDelta;
     private bool _dragging;
     private bool _saving;
+    private bool _closed;
+    private Task? _running;
 
     /// <summary>What the mouse or the arrow keys move.</summary>
     private enum Grip { Playhead, Start, End, CutStart, CutEnd }
@@ -55,7 +57,7 @@ internal partial class TrimWindow : Window
         _end = _duration;
         InitializeComponent();
         FileName.Text = Path.GetFileName(source);
-        _preview = new FramePreview(source, (time, picture) => Dispatcher.InvokeAsync(() =>
+        _preview = new FramePreview(source, _duration, (time, picture) => Dispatcher.InvokeAsync(() =>
         {
             if (picture is not null)
                 Preview.Source = picture;
@@ -68,8 +70,17 @@ internal partial class TrimWindow : Window
         };
         Closed += (_, _) =>
         {
+            _closed = true;
             _cancel.Cancel();
             _preview.Dispose();
+            // Framelet may be quitting: give a cancelled save a moment to remove its unfinished file.
+            try
+            {
+                _running?.Wait(TimeSpan.FromSeconds(3));
+            }
+            catch (AggregateException)
+            {
+            }
         };
     }
 
@@ -158,7 +169,8 @@ internal partial class TrimWindow : Window
         var progress = new Progress<double>(value => Progress.Value = value);
         try
         {
-            await Task.Run(() => VideoEditing.Cut(_source, target, parts, progress, _cancel.Token));
+            _running = Task.Run(() => VideoEditing.Cut(_source, target, parts, progress, _cancel.Token));
+            await _running;
             Result = target;
             return target;
         }
@@ -183,8 +195,14 @@ internal partial class TrimWindow : Window
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (await SaveAsync() is not null)
+        var saved = await SaveAsync();
+        if (_closed)
+            return;
+        if (saved is not null)
             DialogResult = true;
+        // Cancel or Esc during saving stopped the copy; the window closes as it would have before.
+        else if (_cancel.IsCancellationRequested)
+            DialogResult = false;
     }
 
     private void Cut_Click(object sender, RoutedEventArgs e)
@@ -437,6 +455,9 @@ internal partial class TrimWindow : Window
     private sealed class FramePreview : IDisposable
     {
         private const int PreviewWidth = 960;
+        // Long GIFs keep only some frames for the preview, so a minute of full HD does not take gigabytes.
+        private const long GifPreviewBudget = 160L * 1024 * 1024;
+        private readonly long _duration;
         private readonly string _path;
         private readonly Action<long, BitmapSource?> _show;
         private readonly AutoResetEvent _wake = new(false);
@@ -444,9 +465,10 @@ internal partial class TrimWindow : Window
         private long _requested = -1;
         private volatile bool _stopped;
 
-        internal FramePreview(string path, Action<long, BitmapSource?> show)
+        internal FramePreview(string path, long duration, Action<long, BitmapSource?> show)
         {
             _path = path;
+            _duration = duration;
             _show = show;
             _thread = new Thread(Run) { IsBackground = true, Name = "Framelet trim preview" };
             _thread.SetApartmentState(ApartmentState.MTA);
@@ -459,6 +481,33 @@ internal partial class TrimWindow : Window
             _wake.Set();
         }
 
+        /// <summary>
+        /// The GIF's pictures for the preview. When all of them would not fit in <see cref="GifPreviewBudget"/>, frames
+        /// are kept at even steps, so dragging still shows the picture to within a fraction of a second.
+        /// </summary>
+        private List<(long Time, BitmapSource Picture)> LoadGif()
+        {
+            var kept = new List<(long Time, BitmapSource Picture)>();
+            var step = -1L;
+            var next = 0L;
+            foreach (var frame in GifFrames.Read(_path))
+            {
+                if (_stopped)
+                    break;
+                if (frame.Time < next && kept.Count > 0)
+                    continue;
+                var picture = frame.ToBitmap(PreviewWidth);
+                if (step < 0)
+                {
+                    var frameBytes = Math.Max((long)picture.PixelWidth * picture.PixelHeight * 4, 1);
+                    step = _duration / Math.Max(GifPreviewBudget / frameBytes, 30);
+                }
+                kept.Add((frame.Time, picture));
+                next = frame.Time + step;
+            }
+            return kept;
+        }
+
         private void Run()
         {
             Mp4Reader? video = null;
@@ -466,7 +515,7 @@ internal partial class TrimWindow : Window
             try
             {
                 if (_path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
-                    gif = GifFrames.Read(_path).Select(frame => (frame.Time, frame.ToBitmap(PreviewWidth))).ToList();
+                    gif = LoadGif();
                 else
                     video = Mp4Reader.OpenVideo(_path);
 
@@ -483,7 +532,8 @@ internal partial class TrimWindow : Window
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
-                                           or InvalidDataException or NotSupportedException or FormatException or ArgumentException)
+                                           or InvalidDataException or NotSupportedException or FormatException or ArgumentException
+                                           or OutOfMemoryException)
             {
                 // Without a preview the handles and times still work.
                 Trace.WriteLine(ex);

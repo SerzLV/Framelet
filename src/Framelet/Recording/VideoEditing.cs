@@ -98,7 +98,9 @@ internal static class VideoEditing
         using var video = Mp4Reader.OpenVideo(source);
         using var sound = Mp4Reader.OpenSound(source);
         var fps = Math.Clamp((int)Math.Round(video.FramesPerSecond), 1, 120);
-        var parts = keep.Select(range => range with { End = Math.Min(range.End, Math.Max(video.Duration, range.Start + 1)) }).ToList();
+        // A file that does not say how long it is keeps the parts as chosen; reading simply stops at its last frame.
+        var parts = video.Duration <= 0 ? keep.ToList()
+            : keep.Select(range => range with { End = Math.Min(range.End, Math.Max(video.Duration, range.Start + 1)) }).ToList();
         var total = Math.Max(parts.Sum(range => range.Length), 1);
         using var writer = new Mp4Writer(part, video.Width, video.Height, fps, sound.HasSound, RecordingQuality.High);
 

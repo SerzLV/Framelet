@@ -127,6 +127,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        StopVideoJobs();
         _fieldExport?.Cancel();
         CaptureNotice.Dismiss();
         _ocrDownload?.Cancel();

@@ -380,6 +380,29 @@ internal static partial class Program
         }
     }
 
+
+    private static void TrimWindowCancelStopsTheSave(string root)
+    {
+        var folder = Path.Combine(root, "TrimCancel");
+        var mp4 = WriteCountingMp4(folder, audio: false);
+        UseDispatcherContext();
+        var window = new TrimWindow(mp4, TimeSpan.FromSeconds(2));
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        window.Loaded += (_, _) => window.Dispatcher.InvokeAsync(() =>
+        {
+            window.Select(TimeSpan.FromSeconds(0.2), TimeSpan.FromSeconds(1.8));
+            typeof(TrimWindow).GetMethod("Save_Click", flags)!.Invoke(window, [window, new RoutedEventArgs()]);
+            typeof(TrimWindow).GetMethod("Cancel_Click", flags)!.Invoke(window, [window, new RoutedEventArgs()]);
+        });
+        window.Left = -12000;
+        var closed = window.ShowDialog();
+        var leftovers = Directory.GetFiles(folder).Where(path => !path.Equals(mp4, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Require(closed == false && leftovers.Length == 0,
+            $"Cancel while saving stops the copy, closes the window and leaves no file behind ({string.Join(", ", leftovers.Select(Path.GetFileName))})");
+
+        Require(UpdateInstaller.CanWriteNextTo(mp4) && !UpdateInstaller.CanWriteNextTo(Path.Combine(folder, "missing", "Framelet.exe")),
+            "Updates are installed in place only where Framelet can write next to its EXE");
+    }
     private static void TrimWindowSavesACopy(string root)
     {
         var mp4 = WriteCountingMp4(Path.Combine(root, "TrimWindow"), audio: false);

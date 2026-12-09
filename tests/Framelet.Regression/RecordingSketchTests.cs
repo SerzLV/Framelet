@@ -38,8 +38,16 @@ internal static partial class Program
             $"The layer covers only the drawings ({layer.Bounds})");
         var stroke = ((20 - layer.Bounds.Y) * layer.Bounds.Width + (40 - layer.Bounds.X)) * 4;
         var inside = ((35 - layer.Bounds.Y) * layer.Bounds.Width + (40 - layer.Bounds.X)) * 4;
-        Require(layer.Pixels[stroke + 2] > 200 && layer.Pixels[stroke + 3] > 200 && layer.Pixels[inside + 3] == 0,
+        Require(layer.Pieces[0].Pixels[stroke + 2] > 200 && layer.Pieces[0].Pixels[stroke + 3] > 200 && layer.Pieces[0].Pixels[inside + 3] == 0,
             "A rectangle is drawn as its outline, with the inside left clear");
+        var spread = EditorSurface.RenderLayer([Rectangle(red, 5, 5, 25, 25), Rectangle(red, 170, 120, 195, 145)], 200, 150)!;
+        Require(spread.Pieces.Count == 2 && spread.Pieces.All(piece => piece.Bounds.Width < 40 && piece.Bounds.Height < 40),
+            "Drawings far apart stay separate small pieces, so frames do not blend the space between them");
+        var spreadFrame = new byte[200 * 150 * 4];
+        spread.BlendInto(spreadFrame, 200, 150, 800);
+        Require(spreadFrame[(5 * 200 + 15) * 4 + 2] > 200 && spreadFrame[(75 * 200 + 100) * 4 + 2] == 0
+                && spreadFrame[(120 * 200 + 180) * 4 + 2] > 200,
+            "Both pieces are drawn in their places and nothing between them");
 
         using var grabber = new FrameGrabber(new System.Drawing.Rectangle(0, 0, 320, 200));
         grabber.Grab(cursor: false);

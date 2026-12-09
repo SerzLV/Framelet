@@ -46,6 +46,33 @@ internal static partial class UpdateInstaller
         }
     }
 
+    private static readonly Lazy<string?> Installable = new(() =>
+        ReplaceableExecutable is { } executable && CanWriteNextTo(executable) ? executable : null);
+
+    /// <summary>
+    /// The EXE an update can replace in place: a single-file copy in a folder this user can write to. Null for a copy in
+    /// Program Files or another protected folder, which is updated from the release page instead.
+    /// </summary>
+    internal static string? InstallableExecutable => Installable.Value;
+
+    /// <summary>True when a file can be created and removed next to <paramref name="executable"/>.</summary>
+    internal static bool CanWriteNextTo(string executable)
+    {
+        try
+        {
+            var probe = Path.Combine(Path.GetDirectoryName(executable)!, $".framelet-update-{Guid.NewGuid():N}.tmp");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Trace.WriteLine(ex);
+            return false;
+        }
+    }
+
     /// <summary>Reads the checksum of <paramref name="fileName"/> from a SHA256SUMS file.</summary>
     internal static byte[]? FindChecksum(string checksums, string fileName)
     {

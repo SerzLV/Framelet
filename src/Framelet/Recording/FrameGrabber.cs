@@ -52,6 +52,10 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         _bits = (byte*)bits;
         _previous = SelectObject(_memory, _bitmap);
         _monitors = DesktopDuplication.TryOpen(bounds);
+        // Reading the buttons once clears the "pressed since last check" bit, so a click from before the recording
+        // does not show a ring in the first frame.
+        GetAsyncKeyState(0x01);
+        GetAsyncKeyState(0x02);
     }
 
     /// <summary>True when the pictures come from desktop duplication rather than the slower GDI copy.</summary>
@@ -91,8 +95,12 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
         GdiFlush();
         if (_sketch is { } sketch)
         {
-            SavePatch(sketch.Bounds);
-            sketch.BlendInto(new Span<byte>(_bits, Stride * Height), Width, Height, Stride);
+            var frame = new Span<byte>(_bits, Stride * Height);
+            foreach (var piece in sketch.Pieces)
+            {
+                SavePatch(piece.Bounds);
+                piece.BlendInto(frame, Width, Height, Stride);
+            }
         }
         if (cursor)
             DrawCursor();
@@ -135,11 +143,14 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
     {
         const int leftButton = 0x01, rightButton = 0x02;
         var now = System.Diagnostics.Stopwatch.GetTimestamp() * 10_000_000 / System.Diagnostics.Stopwatch.Frequency;
-        var left = (GetAsyncKeyState(leftButton) & 0x8000) != 0;
-        var right = (GetAsyncKeyState(rightButton) & 0x8000) != 0;
-        if (left && !_leftDown)
+        var leftState = GetAsyncKeyState(leftButton);
+        var rightState = GetAsyncKeyState(rightButton);
+        var left = (leftState & 0x8000) != 0;
+        var right = (rightState & 0x8000) != 0;
+        // The low bit says the button went down since the last check: a click shorter than one frame still gets a ring.
+        if ((left || (leftState & 1) != 0) && !_leftDown)
             _clicks.Add(new Click(x, y, now, PointerHighlight.LeftClick));
-        if (right && !_rightDown)
+        if ((right || (rightState & 1) != 0) && !_rightDown)
             _clicks.Add(new Click(x, y, now, PointerHighlight.RightClick));
         _leftDown = left;
         _rightDown = right;

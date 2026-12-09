@@ -19,7 +19,8 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
     private const int ThumbnailHeight = 240;
     private readonly object _gate = new();
     private Dictionary<string, Entry>? _index;
-    private string[] _folders = [folder];
+    // Replaced as a whole, never changed in place, so Contains can read it without waiting for a long Load.
+    private volatile string[] _folders = [folder];
 
     /// <summary>Where new recordings are saved.</summary>
     internal string Folder { get; private set; } = folder;
@@ -27,11 +28,9 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
     /// <summary>Saves new recordings to <paramref name="current"/> and keeps listing the folders used before.</summary>
     internal void Configure(string current, IReadOnlyCollection<string> listed)
     {
-        lock (_gate)
-        {
-            Folder = current;
-            _folders = listed.Append(current).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        }
+        // No lock: the interface thread calls this and must not wait for a Load that is probing videos.
+        Folder = current;
+        _folders = listed.Append(current).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     internal static bool IsRecording(string path)
@@ -44,9 +43,7 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
         if (!IsRecording(path))
             return false;
         var directory = Path.GetDirectoryName(Path.GetFullPath(path));
-        string[] folders;
-        lock (_gate)
-            folders = _folders;
+        var folders = _folders;
         return folders.Any(folder => string.Equals(directory, Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)),
             StringComparison.OrdinalIgnoreCase));
     }
@@ -61,7 +58,8 @@ internal sealed class RecordingLibrary(string folder, string indexPath)
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var changed = false;
             var files = new List<FileInfo>();
-            foreach (var folder in _folders)
+            var folders = _folders;
+            foreach (var folder in folders)
             {
                 try
                 {

@@ -26,19 +26,21 @@ public sealed partial class EditorSurface
     }
 
     /// <summary>
-    /// Draws <paramref name="marks"/> on a transparent layer, trimmed to where they are within a
+    /// Draws <paramref name="marks"/> for the video, each on its own transparent piece trimmed to where it is within a
     /// <paramref name="width"/> × <paramref name="height"/> area. Returns null when nothing shows. Safe on any thread.
     /// </summary>
     internal static SketchLayer? RenderLayer(IReadOnlyList<MarkState> marks, int width, int height)
     {
-        if (marks.Count == 0)
-            return null;
+        // Blending the pieces one after another gives the same picture as drawing the marks together.
+        var pieces = marks.Select(mark => RenderPiece(mark, width, height)).OfType<SketchPiece>().ToList();
+        return pieces.Count == 0 ? null : new SketchLayer(pieces);
+    }
+
+    private static SketchPiece? RenderPiece(MarkState mark, int width, int height)
+    {
         var drawing = new DrawingGroup();
         using (var context = drawing.Open())
-        {
-            foreach (var mark in marks)
-                DrawMark(context, Annotation.FromState(mark));
-        }
+            DrawMark(context, Annotation.FromState(mark));
         var content = drawing.Bounds;
         if (content.IsEmpty)
             return null;
@@ -59,6 +61,6 @@ public sealed partial class EditorSurface
         target.Render(visual);
         var pixels = new byte[(right - left) * (bottom - top) * 4];
         target.CopyPixels(pixels, (right - left) * 4, 0);
-        return new SketchLayer(pixels, new Drawing.Rectangle(left, top, right - left, bottom - top));
+        return new SketchPiece(pixels, new Drawing.Rectangle(left, top, right - left, bottom - top));
     }
 }

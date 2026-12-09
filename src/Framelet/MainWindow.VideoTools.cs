@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using Framelet.Recording;
@@ -9,6 +10,9 @@ namespace Framelet;
 public partial class MainWindow
 {
     private readonly HashSet<string> _convertingVideos = new(StringComparer.OrdinalIgnoreCase);
+    // Conversions stop when Framelet closes, and closing waits for them so no unfinished ".part" file stays behind.
+    private readonly CancellationTokenSource _videoJobs = new();
+    private readonly List<Task> _runningVideoJobs = [];
 
     private async void TrimHistory_Click(object sender, RoutedEventArgs e)
     {
@@ -55,11 +59,24 @@ public partial class MainWindow
         {
             Report(UiText.Format("GifConverting", name, 0));
             var rate = new RecordingOptions(default, RecordingFormat.Gif, false, false, GifFramesPerSecond: _preferences.GifFps).FramesPerSecond;
-            await Task.Run(() => VideoEditing.Mp4ToGif(source, target, rate, progress));
+            var job = Task.Run(() => VideoEditing.Mp4ToGif(source, target, rate, progress, _videoJobs.Token));
+            _runningVideoJobs.Add(job);
+            try
+            {
+                await job;
+            }
+            finally
+            {
+                _runningVideoJobs.Remove(job);
+            }
             await AddRecordingToHistoryAsync(target);
             var size = new FileInfo(target).Length;
             Report(UiText.Format("GifSaved", name, UiText.Format("RecordSizeMegabytes", size / 1_048_576d)));
             return target;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
                                        or InvalidDataException or NotSupportedException or FormatException or ArgumentException)
@@ -71,6 +88,20 @@ public partial class MainWindow
         finally
         {
             _convertingVideos.Remove(source);
+        }
+    }
+
+    /// <summary>Stops running conversions and gives them a moment to remove their unfinished files.</summary>
+    private void StopVideoJobs()
+    {
+        _videoJobs.Cancel();
+        try
+        {
+            Task.WaitAll([.. _runningVideoJobs], TimeSpan.FromSeconds(3));
+        }
+        catch (AggregateException)
+        {
+            // They were cancelled or failed; either way they have cleaned up after themselves.
         }
     }
 }

@@ -95,6 +95,7 @@ internal static partial class Program
                 HistoryTabsFilterKinds(directory.FullName);
                 RecordingSettingsAreSaved(directory.FullName);
                 TrimWindowSavesACopy(directory.FullName);
+                TrimWindowCancelStopsTheSave(directory.FullName);
                 RecordingSketchDrawsOverTheArea();
                 CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }

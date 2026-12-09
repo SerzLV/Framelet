@@ -132,15 +132,17 @@ public partial class MainWindow
                 var cancel = _cancel.Token;
                 frames = await Task.Run(() =>
                 {
-                    var decoded = GifFrames.Read(path, cancel).TakeWhile(frame => frame.Time < HoverGifLength).ToList();
-                    return decoded.Select((frame, index) => (frame.ToBitmap(HoverGifWidth),
+                    // Each frame is shrunk as it is decoded, so only small pictures are ever kept.
+                    var decoded = GifFrames.Read(path, cancel).TakeWhile(frame => frame.Time < HoverGifLength)
+                        .Select(frame => (frame.Time, Picture: frame.ToBitmap(HoverGifWidth))).ToList();
+                    return decoded.Select((frame, index) => (frame.Picture,
                         TimeSpan.FromTicks(Math.Max((index + 1 < decoded.Count ? decoded[index + 1].Time : frame.Time + 1_000_000) - frame.Time,
                             200_000)))).ToList();
                 }, cancel);
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException
                                            or NotSupportedException or FormatException or ArgumentException
-                                           or System.Runtime.InteropServices.COMException)
+                                           or System.Runtime.InteropServices.COMException or OutOfMemoryException)
             {
                 Trace.WriteLine(ex);
                 return;
