@@ -52,6 +52,7 @@ internal sealed partial class ScreenRecorder
     private volatile bool _stopping;
     private volatile bool _discard;
     private volatile GifWriter? _gif;
+    private volatile SketchLayer? _sketch;
     private Exception? _failure;
 
     private ScreenRecorder(RecordingOptions options, string path)
@@ -76,6 +77,13 @@ internal sealed partial class ScreenRecorder
     internal int FramesDropped { get; private set; }
     /// <summary>Total time spent copying the screen, in 100 ns units.</summary>
     internal long GrabTime { get; private set; }
+
+    /// <summary>Drawings over the area that go into the following frames; null for none.</summary>
+    internal SketchLayer? Sketch
+    {
+        get => _sketch;
+        set => _sketch = value;
+    }
 
     /// <summary>How large the file being written is now, in bytes; 0 when Windows cannot tell.</summary>
     internal long FileSize
@@ -199,6 +207,7 @@ internal sealed partial class ScreenRecorder
                 }
 
                 var started = RecordingClock.Now();
+                grabber.Sketch = _sketch;
                 var pixels = grabber.Grab(cursor: true);
                 GrabTime += RecordingClock.Now() - started;
                 var copy = ArrayPool<byte>.Shared.Rent(length);

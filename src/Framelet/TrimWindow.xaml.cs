@@ -4,27 +4,49 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Framelet.Recording;
 
 namespace Framelet;
 
 /// <summary>
-/// Cuts the start and end off a recording. The original stays as it is; the shorter copy is saved next to it.
+/// Cuts the start and end off a recording and removes parts from the middle. The original stays as it is; the edited
+/// copy is saved next to it.
 /// </summary>
 internal partial class TrimWindow : Window
 {
     private const double HandleWidth = 12;
+    private const double GripDistance = 8;
     private static readonly long MinimumLength = TimeSpan.FromMilliseconds(200).Ticks;
+    private static readonly long ShortestCut = TimeSpan.FromMilliseconds(100).Ticks;
+    private static readonly long LastPicture = TimeSpan.FromMilliseconds(40).Ticks;
+    private static readonly Brush CutFill = Frozen(Color.FromArgb(0x8C, 0x5A, 0x1E, 0x24));
+    private static readonly Brush CutEdge = Frozen(Color.FromRgb(0xFF, 0x5A, 0x5F));
     private readonly string _source;
     private readonly long _duration;
     private readonly FramePreview _preview;
     private readonly CancellationTokenSource _cancel = new();
+    private readonly List<CutRange> _cuts = [];
+    private readonly List<UIElement> _cutVisuals = [];
     private long _start;
     private long _end;
-    private bool _draggingEnd;
+    private long _playhead;
+    private Grip _grip = Grip.Start;
+    private CutRange? _gripCut;
+    private long _grabDelta;
     private bool _dragging;
     private bool _saving;
+
+    /// <summary>What the mouse or the arrow keys move.</summary>
+    private enum Grip { Playhead, Start, End, CutStart, CutEnd }
+
+    private sealed class CutRange(long start, long end)
+    {
+        internal long Start = start;
+        internal long End = end;
+        internal TimeRange Range => new(Start, End);
+    }
 
     internal TrimWindow(string source, TimeSpan duration)
     {
@@ -42,7 +64,7 @@ internal partial class TrimWindow : Window
         Loaded += (_, _) =>
         {
             Timeline.Focus();
-            Update(showStart: true);
+            Update();
         };
         Closed += (_, _) =>
         {
@@ -56,31 +78,87 @@ internal partial class TrimWindow : Window
 
     internal TimeSpan Start => TimeSpan.FromTicks(_start);
     internal TimeSpan End => TimeSpan.FromTicks(_end);
+    internal TimeSpan PlayheadTime => TimeSpan.FromTicks(_playhead);
+
+    /// <summary>The parts that go into the copy, in order.</summary>
+    internal List<TimeRange> KeptParts => VideoEditing.KeptParts(_start, _end, _cuts.Select(cut => cut.Range));
+
+    internal int CutCount => _cuts.Count;
 
     /// <summary>Sets the part to keep; for tests and the keyboard.</summary>
     internal void Select(TimeSpan start, TimeSpan end)
     {
         _end = Math.Clamp(end.Ticks, MinimumLength, _duration);
         _start = Math.Clamp(start.Ticks, 0, _end - MinimumLength);
-        Update(showStart: true);
+        _grip = Grip.Start;
+        _playhead = _start;
+        Update();
     }
 
-    /// <summary>Writes the shorter copy and returns its path.</summary>
+    /// <summary>Moves the playhead, as a click on the timeline does.</summary>
+    internal void Seek(TimeSpan time)
+    {
+        _grip = Grip.Playhead;
+        _playhead = Math.Clamp(time.Ticks, 0, _duration);
+        Update();
+    }
+
+    /// <summary>Removes <paramref name="start"/>..<paramref name="end"/> from the copy, joining it with cuts it touches.</summary>
+    internal void CutOut(TimeSpan start, TimeSpan end)
+    {
+        var from = Math.Clamp(start.Ticks, 0, _duration);
+        var to = Math.Clamp(end.Ticks, from, _duration);
+        if (to - from < ShortestCut)
+            return;
+        foreach (var touching in _cuts.Where(cut => cut.Start <= to && cut.End >= from).ToList())
+        {
+            from = Math.Min(from, touching.Start);
+            to = Math.Max(to, touching.End);
+            _cuts.Remove(touching);
+        }
+        var added = new CutRange(from, to);
+        _cuts.Add(added);
+        _cuts.Sort((a, b) => a.Start.CompareTo(b.Start));
+        _grip = Grip.CutEnd;
+        _gripCut = added;
+        _playhead = to;
+        Update();
+    }
+
+    /// <summary>Cuts a short stretch from the playhead on, or puts back the cut the playhead is in.</summary>
+    internal void ToggleCut()
+    {
+        if (CutAt(_playhead) is { } inside)
+        {
+            _cuts.Remove(inside);
+            _grip = Grip.Playhead;
+            _gripCut = null;
+            Update();
+            return;
+        }
+        var length = Math.Clamp(_duration / 10, TimeSpan.FromMilliseconds(500).Ticks, TimeSpan.FromSeconds(2).Ticks);
+        var from = _playhead;
+        var to = Math.Min(from + length, _duration);
+        if (to - from < length)
+            from = Math.Max(0, to - length);
+        CutOut(TimeSpan.FromTicks(from), TimeSpan.FromTicks(to));
+    }
+
+    /// <summary>Writes the edited copy and returns its path.</summary>
     internal async Task<string?> SaveAsync()
     {
-        if (_saving)
+        var parts = KeptParts;
+        if (_saving || parts.Sum(part => part.Length) < MinimumLength)
             return null;
         _saving = true;
-        SaveButton.IsEnabled = Timeline.IsEnabled = false;
+        SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = false;
         Progress.Visibility = Visibility.Visible;
         StatusText.Text = UiText.Get("TrimSaving");
-        var target = VideoEditing.NewPath(_source, "-trimmed", Path.GetExtension(_source));
+        var target = VideoEditing.NewPath(_source, parts.Count > 1 ? "-edited" : "-trimmed", Path.GetExtension(_source));
         var progress = new Progress<double>(value => Progress.Value = value);
         try
         {
-            var start = Start;
-            var end = End;
-            await Task.Run(() => VideoEditing.Trim(_source, target, start, end, progress, _cancel.Token));
+            await Task.Run(() => VideoEditing.Cut(_source, target, parts, progress, _cancel.Token));
             Result = target;
             return target;
         }
@@ -89,12 +167,12 @@ internal partial class TrimWindow : Window
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException
-                                       or InvalidDataException or NotSupportedException or FormatException)
+                                       or InvalidDataException or NotSupportedException or FormatException or ArgumentException)
         {
             Trace.WriteLine(ex);
             StatusText.Text = UiText.Get("TrimFailed");
             Progress.Visibility = Visibility.Collapsed;
-            SaveButton.IsEnabled = Timeline.IsEnabled = true;
+            SaveButton.IsEnabled = CutButton.IsEnabled = Timeline.IsEnabled = true;
             return null;
         }
         finally
@@ -107,6 +185,12 @@ internal partial class TrimWindow : Window
     {
         if (await SaveAsync() is not null)
             DialogResult = true;
+    }
+
+    private void Cut_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleCut();
+        Timeline.Focus();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
@@ -129,18 +213,24 @@ internal partial class TrimWindow : Window
     private void Timeline_MouseDown(object sender, MouseButtonEventArgs e)
     {
         Timeline.Focus();
-        var time = TimeAt(e.GetPosition(Timeline).X);
-        // The nearer handle moves; a click between them picks by distance.
-        _draggingEnd = Math.Abs(time - _end) < Math.Abs(time - _start) || (time > _end);
+        var x = e.GetPosition(Timeline).X;
+        (_grip, _gripCut) = GripAt(x);
+        // A grabbed handle keeps its distance to the pointer, so it does not jump; a click elsewhere moves the playhead there.
+        _grabDelta = _grip == Grip.Playhead ? 0 : TimeAt(x) - GripTime();
         _dragging = Timeline.CaptureMouse();
-        Move(time);
+        Move(TimeAt(x) - _grabDelta);
         e.Handled = true;
     }
 
     private void Timeline_MouseMove(object sender, MouseEventArgs e)
     {
+        var x = e.GetPosition(Timeline).X;
         if (_dragging)
-            Move(TimeAt(e.GetPosition(Timeline).X));
+        {
+            Move(TimeAt(x) - _grabDelta);
+            return;
+        }
+        Timeline.Cursor = GripAt(x).Grip == Grip.Playhead ? Cursors.Hand : Cursors.SizeWE;
     }
 
     private void Timeline_MouseUp(object sender, MouseButtonEventArgs e)
@@ -151,7 +241,7 @@ internal partial class TrimWindow : Window
 
     private void Timeline_LostMouseCapture(object sender, MouseEventArgs e) => _dragging = false;
 
-    private void Timeline_SizeChanged(object sender, SizeChangedEventArgs e) => Update(showStart: !_draggingEnd);
+    private void Timeline_SizeChanged(object sender, SizeChangedEventArgs e) => Update();
 
     private void Timeline_KeyDown(object sender, KeyEventArgs e)
     {
@@ -159,18 +249,26 @@ internal partial class TrimWindow : Window
         switch (e.Key)
         {
             case Key.Left:
-                Move((_draggingEnd ? _end : _start) - step);
+                Move(GripTime() - step);
                 break;
             case Key.Right:
-                Move((_draggingEnd ? _end : _start) + step);
+                Move(GripTime() + step);
                 break;
             case Key.Home:
-                _draggingEnd = false;
-                Update(showStart: true);
+                _grip = Grip.Start;
+                _playhead = _start;
+                Update();
                 break;
             case Key.End:
-                _draggingEnd = true;
-                Update(showStart: false);
+                _grip = Grip.End;
+                _playhead = Math.Max(_end - LastPicture, 0);
+                Update();
+                break;
+            case Key.X:
+                ToggleCut();
+                break;
+            case Key.Delete or Key.Back when CutAt(_playhead) is not null:
+                ToggleCut();
                 break;
             default:
                 return;
@@ -178,14 +276,73 @@ internal partial class TrimWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>The handle or cut edge within reach of <paramref name="x"/>; the playhead when there is none.</summary>
+    private (Grip Grip, CutRange? Cut) GripAt(double x)
+    {
+        var best = (Grip: Grip.Playhead, Cut: (CutRange?)null);
+        var nearest = GripDistance;
+        void Consider(Grip grip, CutRange? cut, long time)
+        {
+            var distance = Math.Abs(PositionOf(time) + HandleWidth / 2 - x);
+            if (distance < nearest)
+            {
+                nearest = distance;
+                best = (grip, cut);
+            }
+        }
+        // Cut edges come first and win ties, so a cut placed against a handle can still be adjusted.
+        nearest += 0.001;
+        foreach (var cut in _cuts)
+        {
+            Consider(Grip.CutStart, cut, cut.Start);
+            Consider(Grip.CutEnd, cut, cut.End);
+        }
+        Consider(Grip.Start, null, _start);
+        Consider(Grip.End, null, _end);
+        return best;
+    }
+
+    private long GripTime() => _grip switch
+    {
+        Grip.Start => _start,
+        Grip.End => _end,
+        Grip.CutStart => _gripCut!.Start,
+        Grip.CutEnd => _gripCut!.End,
+        _ => _playhead
+    };
+
     private void Move(long time)
     {
-        if (_draggingEnd)
-            _end = Math.Clamp(time, _start + MinimumLength, _duration);
-        else
-            _start = Math.Clamp(time, 0, _end - MinimumLength);
-        Update(showStart: !_draggingEnd);
+        switch (_grip)
+        {
+            case Grip.Start:
+                _start = Math.Clamp(time, 0, _end - MinimumLength);
+                _playhead = _start;
+                break;
+            case Grip.End:
+                _end = Math.Clamp(time, _start + MinimumLength, _duration);
+                // The end handle shows the last picture that is kept, just before the cut.
+                _playhead = Math.Max(_end - LastPicture, 0);
+                break;
+            case Grip.CutStart when _gripCut is { } cut:
+                var lower = _cuts.Where(other => other.End <= cut.Start && other != cut).Select(other => other.End).DefaultIfEmpty(0).Max();
+                cut.Start = Math.Clamp(time, lower, cut.End - ShortestCut);
+                _playhead = Math.Max(cut.Start - LastPicture, 0);
+                break;
+            case Grip.CutEnd when _gripCut is { } cut:
+                var upper = _cuts.Where(other => other.Start >= cut.End && other != cut).Select(other => other.Start).DefaultIfEmpty(_duration).Min();
+                cut.End = Math.Clamp(time, cut.Start + ShortestCut, upper);
+                _playhead = cut.End;
+                break;
+            default:
+                _grip = Grip.Playhead;
+                _playhead = Math.Clamp(time, 0, _duration);
+                break;
+        }
+        Update();
     }
+
+    private CutRange? CutAt(long time) => _cuts.FirstOrDefault(cut => time >= cut.Start && time < cut.End);
 
     private long TimeAt(double x)
     {
@@ -195,7 +352,7 @@ internal partial class TrimWindow : Window
 
     private double PositionOf(long time) => time / (double)_duration * Math.Max(Timeline.ActualWidth - HandleWidth, 1);
 
-    private void Update(bool showStart)
+    private void Update()
     {
         var startX = PositionOf(_start);
         var endX = PositionOf(_end);
@@ -203,15 +360,66 @@ internal partial class TrimWindow : Window
         Canvas.SetLeft(EndHandle, endX);
         Canvas.SetLeft(SelectedRange, startX + HandleWidth / 2);
         SelectedRange.Width = Math.Max(endX - startX, 0);
-        var shown = showStart ? _start : _end;
-        Canvas.SetLeft(Playhead, PositionOf(shown) + HandleWidth / 2 - 1);
-        StartHandle.Opacity = showStart ? 1 : 0.65;
-        EndHandle.Opacity = showStart ? 0.65 : 1;
+        Canvas.SetLeft(Playhead, PositionOf(_playhead) + HandleWidth / 2 - 1);
+        StartHandle.Opacity = _grip == Grip.Start ? 1 : 0.7;
+        EndHandle.Opacity = _grip == Grip.End ? 1 : 0.7;
+        DrawCuts();
+
+        var kept = KeptParts.Sum(part => part.Length);
         StartLabel.Text = UiText.Format("TrimStart", Format(_start));
         EndLabel.Text = UiText.Format("TrimEnd", Format(_end));
-        LengthLabel.Text = UiText.Format("TrimLength", Format(_end - _start), Format(_duration));
-        // The end handle shows the last picture that is kept, just before the cut.
-        _preview.Request(showStart ? _start : Math.Max(_end - TimeSpan.FromMilliseconds(40).Ticks, 0));
+        LengthLabel.Text = _cuts.Count == 0
+            ? UiText.Format("TrimLength", Format(kept), Format(_duration))
+            : UiText.Format("TrimLengthCuts", Format(kept), Format(_duration), _cuts.Count);
+        var inside = CutAt(_playhead) is not null;
+        CutButtonText.SetResourceReference(TextBlock.TextProperty, UiText.Key(inside ? "TrimRestore" : "TrimCut"));
+        CutButtonIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, inside ? "UndoIcon" : "CutIcon");
+        if (!_saving)
+            SaveButton.IsEnabled = kept >= MinimumLength;
+        _preview.Request(_playhead);
+    }
+
+    private void DrawCuts()
+    {
+        foreach (var visual in _cutVisuals)
+            TimelineCanvas.Children.Remove(visual);
+        _cutVisuals.Clear();
+        // Cuts sit above the kept range and below the handles and the playhead.
+        var index = TimelineCanvas.Children.IndexOf(SelectedRange) + 1;
+        foreach (var cut in _cuts)
+        {
+            var left = PositionOf(cut.Start) + HandleWidth / 2;
+            var width = Math.Max(PositionOf(cut.End) + HandleWidth / 2 - left, 2);
+            var active = cut == _gripCut && _grip is Grip.CutStart or Grip.CutEnd;
+            var band = new Border
+            {
+                Width = width, Height = 30, Background = CutFill, CornerRadius = new CornerRadius(3),
+                BorderBrush = CutEdge, BorderThickness = new Thickness(0, active ? 2 : 1, 0, active ? 2 : 1)
+            };
+            Canvas.SetLeft(band, left);
+            Canvas.SetTop(band, 7);
+            _cutVisuals.Add(band);
+            foreach (var (edge, grip) in new[] { (cut.Start, Grip.CutStart), (cut.End, Grip.CutEnd) })
+            {
+                var bar = new Border
+                {
+                    Width = 4, Height = 36, CornerRadius = new CornerRadius(2), Background = CutEdge,
+                    Opacity = cut == _gripCut && _grip == grip ? 1 : 0.8
+                };
+                Canvas.SetLeft(bar, PositionOf(edge) + HandleWidth / 2 - 2);
+                Canvas.SetTop(bar, 4);
+                _cutVisuals.Add(bar);
+            }
+        }
+        foreach (var visual in _cutVisuals)
+            TimelineCanvas.Children.Insert(index++, visual);
+    }
+
+    private static Brush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     internal static string Format(long ticks)

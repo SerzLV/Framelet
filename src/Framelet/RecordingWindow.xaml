@@ -24,6 +24,39 @@
             <Setter Property="StrokeEndLineCap" Value="Round"/>
             <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/>
         </Style>
+        <Style x:Key="DrawTool" TargetType="RadioButton" BasedOn="{StaticResource OptionToggle}">
+            <Setter Property="GroupName" Value="DrawTool"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <EventSetter Event="Click" Handler="DrawTool_Click"/>
+        </Style>
+        <Style x:Key="DrawColor" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="DrawColor"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <EventSetter Event="Click" Handler="DrawColor_Click"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <Ellipse x:Name="Ring" Width="20" Height="20" Stroke="{StaticResource Text}" StrokeThickness="1.6" Opacity="0"/>
+                            <ContentPresenter Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="1"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Border Padding="14,11" CornerRadius="12" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1">
         <StackPanel MinWidth="330">
@@ -118,6 +151,77 @@
                                HorizontalAlignment="Left"/>
                 </StackPanel>
             </DockPanel>
+
+            <StackPanel x:Name="DrawPanel" Margin="0,10,0,0" Visibility="Collapsed">
+                <Border Height="1" Background="{StaticResource Stroke}" Margin="0,0,0,10"/>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel x:Name="DrawColors" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,4,0">
+                            <RadioButton Style="{StaticResource DrawColor}" Tag="#FF656F" IsChecked="True" ToolTip="{DynamicResource Ui.Red}"
+                                         AutomationProperties.Name="{DynamicResource Ui.Red}"><Ellipse Fill="#FF656F"/></RadioButton>
+                            <RadioButton Style="{StaticResource DrawColor}" Tag="#FFCC66" ToolTip="{DynamicResource Ui.Yellow}"
+                                         AutomationProperties.Name="{DynamicResource Ui.Yellow}"><Ellipse Fill="#FFCC66"/></RadioButton>
+                            <RadioButton Style="{StaticResource DrawColor}" Tag="#D3FA85" ToolTip="{DynamicResource Ui.Lime}"
+                                         AutomationProperties.Name="{DynamicResource Ui.Lime}"><Ellipse Fill="#D3FA85"/></RadioButton>
+                            <RadioButton Style="{StaticResource DrawColor}" Tag="#75CFFF" ToolTip="{DynamicResource Ui.Cyan}"
+                                         AutomationProperties.Name="{DynamicResource Ui.Cyan}"><Ellipse Fill="#75CFFF"/></RadioButton>
+                            <RadioButton Style="{StaticResource DrawColor}" Tag="#FFFFFF" ToolTip="{DynamicResource Ui.White}"
+                                         AutomationProperties.Name="{DynamicResource Ui.White}"><Ellipse Fill="#FFFFFF"/></RadioButton>
+                        </StackPanel>
+                        <Button x:Name="UndoDrawingButton" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="7"
+                                Click="UndoDrawing_Click" IsEnabled="False"
+                                ToolTip="{DynamicResource Ui.UndoTip}" AutomationProperties.Name="{DynamicResource Ui.Undo}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource UndoIcon}"/>
+                        </Button>
+                        <Button x:Name="ClearDrawingButton" Style="{StaticResource IconButton}" Width="30" Height="30" Padding="7"
+                                Click="ClearDrawing_Click" IsEnabled="False"
+                                ToolTip="{DynamicResource Ui.RecordDrawClear}" AutomationProperties.Name="{DynamicResource Ui.RecordDrawClear}">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}"/>
+                        </Button>
+                    </StackPanel>
+                    <ToggleButton x:Name="DrawToggle" Style="{StaticResource OptionToggle}" Height="30" Padding="10,0" HorizontalAlignment="Left"
+                                  Click="DrawToggle_Click" ToolTip="{DynamicResource Ui.RecordDrawTip}">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="15" Height="15" Margin="0,0,7,0">
+                                <Canvas Width="20" Height="20">
+                                    <Path Style="{StaticResource ToggleIcon}" Data="{StaticResource PenIcon}"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock x:Name="DrawToggleText" Text="{DynamicResource Ui.RecordDraw}" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </ToggleButton>
+                </DockPanel>
+                <StackPanel x:Name="DrawTools" Orientation="Horizontal" Margin="0,7,0,0" Visibility="Collapsed">
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Pen" IsChecked="True" ToolTip="{DynamicResource Ui.PenTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.PenTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource PenIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Arrow" ToolTip="{DynamicResource Ui.ArrowTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.ArrowTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource ArrowIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Rectangle" ToolTip="{DynamicResource Ui.RectangleTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.RectangleTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource RectIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Ellipse" ToolTip="{DynamicResource Ui.EllipseTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.EllipseTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource EllipseIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Marker" ToolTip="{DynamicResource Ui.MarkerTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.MarkerTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource MarkerIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Number" ToolTip="{DynamicResource Ui.NumberTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.NumberTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource NumberIcon}"/></Canvas>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource DrawTool}" Tag="Select" ToolTip="{DynamicResource Ui.SelectTool}"
+                                 AutomationProperties.Name="{DynamicResource Ui.SelectTool}">
+                        <Canvas Width="20" Height="20"><Path Style="{StaticResource ToggleIcon}" Data="{StaticResource PointerIcon}"/></Canvas>
+                    </RadioButton>
+                </StackPanel>
+            </StackPanel>
 
             <TextBlock x:Name="ErrorText" Foreground="#FFAAB2" FontSize="12" TextWrapping="Wrap" MaxWidth="360" HorizontalAlignment="Left"
                        Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>

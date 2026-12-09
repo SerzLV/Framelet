@@ -37,10 +37,49 @@ internal static class VideoEditing
     {
         if (end <= start)
             throw new ArgumentOutOfRangeException(nameof(end), "The end must come after the start.");
+        Cut(source, target, [new TimeRange(start.Ticks, end.Ticks)], progress, cancel);
+    }
+
+    /// <summary>
+    /// Joins the <paramref name="keep"/> parts of an MP4 or GIF, in order, into a new file. Everything between them is left out.
+    /// </summary>
+    internal static void Cut(string source, string target, IReadOnlyList<TimeRange> keep, IProgress<double>? progress = null,
+        CancellationToken cancel = default)
+    {
+        if (keep.Count == 0 || keep.Any(part => part.End <= part.Start))
+            throw new ArgumentException("Each part must end after it starts.", nameof(keep));
+        for (var index = 1; index < keep.Count; index++)
+        {
+            if (keep[index].Start < keep[index - 1].End)
+                throw new ArgumentException("The parts must be in order and must not overlap.", nameof(keep));
+        }
         if (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
-            Write(target, part => TrimGif(source, part, start.Ticks, end.Ticks, progress, cancel));
+            Write(target, part => CutGif(source, part, keep, progress, cancel));
         else
-            Write(target, part => TrimMp4(source, part, start.Ticks, end.Ticks, progress, cancel));
+            Write(target, part => CutMp4(source, part, keep, progress, cancel));
+    }
+
+    /// <summary>
+    /// The parts of <paramref name="start"/>..<paramref name="end"/> that remain once <paramref name="cuts"/> are removed.
+    /// Slivers shorter than <paramref name="shortest"/> are dropped, since they would only flash for a frame.
+    /// </summary>
+    internal static List<TimeRange> KeptParts(long start, long end, IEnumerable<TimeRange> cuts, long shortest = 400_000)
+    {
+        var parts = new List<TimeRange>();
+        var position = start;
+        foreach (var cut in cuts.Where(cut => cut.End > cut.Start).OrderBy(cut => cut.Start))
+        {
+            if (cut.End <= position)
+                continue;
+            if (cut.Start >= end)
+                break;
+            if (cut.Start - position >= shortest)
+                parts.Add(new TimeRange(position, cut.Start));
+            position = Math.Max(position, cut.End);
+        }
+        if (end - position >= shortest)
+            parts.Add(new TimeRange(position, end));
+        return parts;
     }
 
     /// <summary>A free name next to <paramref name="source"/>: "clip-trimmed.mp4", "clip-trimmed-2.mp4" and so on.</summary>
@@ -54,90 +93,105 @@ internal static class VideoEditing
         return path;
     }
 
-    private static void TrimMp4(string source, string part, long start, long end, IProgress<double>? progress, CancellationToken cancel)
+    private static void CutMp4(string source, string part, IReadOnlyList<TimeRange> keep, IProgress<double>? progress, CancellationToken cancel)
     {
         using var video = Mp4Reader.OpenVideo(source);
         using var sound = Mp4Reader.OpenSound(source);
         var fps = Math.Clamp((int)Math.Round(video.FramesPerSecond), 1, 120);
-        end = Math.Min(end, video.Duration);
+        var parts = keep.Select(range => range with { End = Math.Min(range.End, Math.Max(video.Duration, range.Start + 1)) }).ToList();
+        var total = Math.Max(parts.Sum(range => range.Length), 1);
         using var writer = new Mp4Writer(part, video.Width, video.Height, fps, sound.HasSound, RecordingQuality.High);
-        var length = Math.Max(end - start, 1);
 
-        video.Seek(start);
-        VideoFrame? before = null;
-        var wrote = false;
-        while (video.ReadFrame() is { } frame && frame.Time < end)
+        var offset = 0L;
+        foreach (var (start, end) in parts)
         {
-            cancel.ThrowIfCancellationRequested();
-            if (frame.Time < start)
-            {
-                // Decoding starts at the key frame before the cut; the picture on screen at the cut opens the copy.
-                before = frame;
-                continue;
-            }
-            if (!wrote && before is not null && frame.Time > start)
-                writer.WriteFrame(before.Pixels, before.Stride, 0);
-            writer.WriteFrame(frame.Pixels, frame.Stride, frame.Time - start);
-            wrote = true;
-            progress?.Report(Math.Clamp((frame.Time - start) / (double)length, 0, 1));
-        }
-        if (!wrote && before is not null)
-            writer.WriteFrame(before.Pixels, before.Stride, 0);
-
-        if (sound.HasSound)
-        {
-            sound.Seek(start);
-            while (sound.ReadSound() is { } chunk && chunk.Time < end)
+            video.Seek(start);
+            VideoFrame? before = null;
+            var wrote = false;
+            while (video.ReadFrame() is { } frame && frame.Time < end)
             {
                 cancel.ThrowIfCancellationRequested();
-                var from = Math.Max(chunk.Time, start);
-                var to = Math.Min(chunk.Time + chunk.Duration, end);
-                if (to <= from)
+                if (frame.Time < start)
+                {
+                    // Decoding starts at the key frame before the cut; the picture on screen at the cut opens the part.
+                    before = frame;
                     continue;
-                var skip = (int)((from - chunk.Time) * Mp4Writer.AudioRate / 10_000_000) * Mp4Writer.AudioChannels;
-                var take = (int)((to - from) * Mp4Writer.AudioRate / 10_000_000) * Mp4Writer.AudioChannels;
-                take = Math.Min(take, chunk.Samples.Length - skip);
-                if (take > 0)
-                    writer.WriteAudio(chunk.Samples.AsSpan(skip, take), from - start);
+                }
+                if (!wrote && before is not null && frame.Time > start)
+                    writer.WriteFrame(before.Pixels, before.Stride, offset);
+                writer.WriteFrame(frame.Pixels, frame.Stride, offset + frame.Time - start);
+                wrote = true;
+                progress?.Report(Math.Clamp((offset + frame.Time - start) / (double)total, 0, 1));
             }
+            if (!wrote && before is not null)
+                writer.WriteFrame(before.Pixels, before.Stride, offset);
+
+            if (sound.HasSound)
+            {
+                sound.Seek(start);
+                while (sound.ReadSound() is { } chunk && chunk.Time < end)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var from = Math.Max(chunk.Time, start);
+                    var to = Math.Min(chunk.Time + chunk.Duration, end);
+                    if (to <= from)
+                        continue;
+                    var skip = (int)((from - chunk.Time) * Mp4Writer.AudioRate / 10_000_000) * Mp4Writer.AudioChannels;
+                    var take = (int)((to - from) * Mp4Writer.AudioRate / 10_000_000) * Mp4Writer.AudioChannels;
+                    take = Math.Min(take, chunk.Samples.Length - skip);
+                    if (take > 0)
+                        writer.WriteAudio(chunk.Samples.AsSpan(skip, take), offset + from - start);
+                }
+            }
+            offset += end - start;
         }
         writer.Finish();
     }
 
-    private static void TrimGif(string source, string part, long start, long end, IProgress<double>? progress, CancellationToken cancel)
+    private static void CutGif(string source, string part, IReadOnlyList<TimeRange> keep, IProgress<double>? progress, CancellationToken cancel)
     {
         GifWriter? gif = null;
         try
         {
-            VideoFrame? before = null;
-            foreach (var frame in GifFrames.Read(source, cancel))
+            var total = Math.Max(keep.Sum(range => range.Length), 1);
+            var offset = 0L;
+            foreach (var (start, end) in keep)
             {
-                if (frame.Time >= end)
-                    break;
-                if (frame.Time <= start)
+                VideoFrame? before = null;
+                var wrote = false;
+                foreach (var frame in GifFrames.Read(source, cancel))
                 {
-                    before = frame;
-                    continue;
+                    if (frame.Time >= end)
+                        break;
+                    if (frame.Time <= start)
+                    {
+                        before = frame;
+                        continue;
+                    }
+                    if (!wrote && before is not null)
+                        Add(before, offset);
+                    Add(frame, offset + frame.Time - start);
+                    wrote = true;
+                    progress?.Report(Math.Clamp((offset + frame.Time - start) / (double)total, 0, 1));
                 }
-                gif ??= Open(frame, before);
-                gif.AddFrame(frame.Pixels, frame.Stride, frame.Time - start);
-                progress?.Report(Math.Clamp((frame.Time - start) / (double)(end - start), 0, 1));
+                if (!wrote && before is not null)
+                    Add(before, offset);
+                offset += end - start;
             }
-            gif ??= before is not null ? Open(before, before) : throw new InvalidDataException("The GIF has no frames.");
-            gif.Finish(end - start);
+            if (gif is null)
+                throw new InvalidDataException("The GIF has no frames.");
+            gif.Finish(offset);
         }
         finally
         {
             gif?.Dispose();
         }
 
-        GifWriter Open(VideoFrame first, VideoFrame? shownAtStart)
+        void Add(VideoFrame frame, long time)
         {
-            var writer = new GifWriter(new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16),
-                first.Width, first.Height);
-            if (shownAtStart is not null)
-                writer.AddFrame(shownAtStart.Pixels, shownAtStart.Stride, 0);
-            return writer;
+            gif ??= new GifWriter(new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16),
+                frame.Width, frame.Height);
+            gif.AddFrame(frame.Pixels, frame.Stride, time);
         }
     }
 
@@ -163,4 +217,10 @@ internal static class VideoEditing
             throw;
         }
     }
+}
+
+/// <summary>A stretch of a recording, in 100-nanosecond ticks from its start.</summary>
+internal readonly record struct TimeRange(long Start, long End)
+{
+    internal long Length => End - Start;
 }

@@ -28,10 +28,12 @@ internal static partial class Program
             RecordingWritesPlayableMp4(directory.FullName);
             RecordingClockLeavesOutPauses();
             RecordingStartsWithThePicture();
+            RecordingDrawingsGoIntoFrames();
             RecordingOptionsFollowSettings();
             PointerHighlightDrawsHaloAndRings();
             RecordingReportsFileSize(directory.FullName);
             VideoEditingTrimsAndConverts(directory.FullName);
+            VideoEditingCutsTheMiddle(directory.FullName);
             VideoFramesKeepRowsAligned(directory.FullName);
             UpdatesInstallOnlyCheckedFiles(directory.FullName);
             RecordingMixesSoundOnTheTimeline();
@@ -93,6 +95,7 @@ internal static partial class Program
                 HistoryTabsFilterKinds(directory.FullName);
                 RecordingSettingsAreSaved(directory.FullName);
                 TrimWindowSavesACopy(directory.FullName);
+                RecordingSketchDrawsOverTheArea();
                 CrashGuardKeepsFrameletRunning(app, directory.FullName);
             }
             finally

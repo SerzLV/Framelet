@@ -22,6 +22,15 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
     private bool _leftDown, _rightDown;
     private bool _disposed;
 
+    private volatile SketchLayer? _sketch;
+
+    /// <summary>Drawings to blend into every frame, under the pointer.</summary>
+    internal SketchLayer? Sketch
+    {
+        get => _sketch;
+        set => _sketch = value;
+    }
+
     /// <summary>Draws a halo around the pointer and a ring for every click.</summary>
     internal bool HighlightPointer { get; init; }
 
@@ -80,6 +89,11 @@ internal sealed unsafe partial class FrameGrabber : IDisposable
             BitBlt(_memory, 0, 0, _bounds.Width, _bounds.Height, _screen, _bounds.X, _bounds.Y, sourceCopy);
         }
         GdiFlush();
+        if (_sketch is { } sketch)
+        {
+            SavePatch(sketch.Bounds);
+            sketch.BlendInto(new Span<byte>(_bits, Stride * Height), Width, Height, Stride);
+        }
         if (cursor)
             DrawCursor();
         GdiFlush();

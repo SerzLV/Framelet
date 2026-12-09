@@ -38,6 +38,7 @@ internal partial class RecordingWindow : Window
     private readonly TaskCompletionSource<RecordingResult?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private RecordingFrame? _frame;
+    private RecordingSketch? _sketch;
     private ScreenRecorder? _recorder;
     private CancellationTokenSource? _countdown;
     private Stage _stage;
@@ -65,6 +66,7 @@ internal partial class RecordingWindow : Window
             _clock.Stop();
             _countdown?.Cancel();
             _frame?.Close();
+            CloseSketch();
             _result.TrySetResult(null);
         };
     }
@@ -307,6 +309,7 @@ internal partial class RecordingWindow : Window
         SetupPanel.Visibility = stage == Stage.Setup ? Visibility.Visible : Visibility.Collapsed;
         CountdownPanel.Visibility = stage == Stage.Countdown ? Visibility.Visible : Visibility.Collapsed;
         RecordingPanel.Visibility = stage is Stage.Recording or Stage.Saving ? Visibility.Visible : Visibility.Collapsed;
+        DrawPanel.Visibility = stage == Stage.Recording ? Visibility.Visible : Visibility.Collapsed;
         CloseButton.Visibility = stage is Stage.Setup or Stage.Countdown ? Visibility.Visible : Visibility.Collapsed;
         RecordingDot.Visibility = stage is Stage.Recording or Stage.Saving ? Visibility.Visible : Visibility.Collapsed;
         TitleIcon.Visibility = RecordingDot.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
@@ -317,6 +320,7 @@ internal partial class RecordingWindow : Window
             _clock.Stop();
             _frame?.Close();
             _frame = null;
+            CloseSketch();
         }
     }
 
@@ -335,6 +339,94 @@ internal partial class RecordingWindow : Window
             : largeGif ? UiText.Get("RecordGifLarge")
             : _stopShortcut is null ? UiText.Get(_recorder.Options.Format == RecordingFormat.Gif ? "RecordingGif" : "RecordingMp4")
             : UiText.Format("RecordStopShortcut", _stopShortcut);
+    }
+
+    /// <summary>The layer for drawing over the area, made the first time it is needed.</summary>
+    internal RecordingSketch? Sketch => _sketch;
+
+    private void DrawToggle_Click(object sender, RoutedEventArgs e) => SetDrawing(DrawToggle.IsChecked == true);
+
+    /// <summary>Turns drawing over the recorded area on or off. Drawings stay on screen and in the video until cleared.</summary>
+    internal void SetDrawing(bool drawing)
+    {
+        if (_stage != Stage.Recording)
+        {
+            DrawToggle.IsChecked = false;
+            return;
+        }
+        if (_sketch is null)
+        {
+            if (!drawing)
+                return;
+            _sketch = new RecordingSketch(_area);
+            _sketch.LayerChanged += layer =>
+            {
+                if (_recorder is { } recorder)
+                    recorder.Sketch = layer;
+                UpdateDrawingButtons();
+            };
+            _sketch.DrawingChanged += ShowDrawing;
+            _sketch.ToolChanged += tool =>
+            {
+                foreach (var button in DrawTools.Children.OfType<RadioButton>())
+                    button.IsChecked = Equals(button.Tag, tool.ToString());
+            };
+            // The layer covers the area; the panel must stay above it even when the panel sits inside the area.
+            _sketch.Activated += (_, _) => KeepPanelOnTop();
+        }
+        _sketch.SetDrawing(drawing);
+        KeepPanelOnTop();
+    }
+
+    private void ShowDrawing(bool drawing)
+    {
+        DrawToggle.IsChecked = drawing;
+        DrawTools.Visibility = DrawColors.Visibility = drawing ? Visibility.Visible : Visibility.Collapsed;
+        DrawToggleText.SetResourceReference(TextBlock.TextProperty, UiText.Key(drawing ? "RecordDrawOn" : "RecordDraw"));
+        UpdateDrawingButtons();
+    }
+
+    private void DrawTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string name } && Enum.TryParse<EditorTool>(name, out var tool))
+            _sketch?.SetTool(tool);
+    }
+
+    private void DrawColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string hex } && _sketch is { } sketch)
+        {
+            sketch.Editor.SetInk((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
+            sketch.Refresh();
+        }
+    }
+
+    private void UndoDrawing_Click(object sender, RoutedEventArgs e) => _sketch?.Undo();
+
+    private void ClearDrawing_Click(object sender, RoutedEventArgs e) => _sketch?.ClearAll();
+
+    private void UpdateDrawingButtons()
+    {
+        UndoDrawingButton.IsEnabled = _sketch?.Editor.CanUndo == true;
+        ClearDrawingButton.IsEnabled = _sketch?.Editor.HasAnnotations == true;
+    }
+
+    private void KeepPanelOnTop()
+    {
+        const uint noSize = 0x0001, noMove = 0x0002, noActivate = 0x0010;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != IntPtr.Zero)
+            Native.SetWindowPos(handle, new IntPtr(-1), 0, 0, 0, 0, noSize | noMove | noActivate);
+    }
+
+    private void CloseSketch()
+    {
+        if (_sketch is null)
+            return;
+        _sketch.Close();
+        _sketch = null;
+        if (_recorder is { } recorder)
+            recorder.Sketch = null;
     }
 
     private void ShowError(string? message)

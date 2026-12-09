@@ -168,6 +168,48 @@ internal static partial class Program
         Require(threw && !File.Exists(failed) && !File.Exists(failed + ".part"), "A failed edit leaves no broken file behind");
     }
 
+    private static void VideoEditingCutsTheMiddle(string root)
+    {
+        static TimeRange Seconds(double start, double end) => new((long)(start * 10_000_000), (long)(end * 10_000_000));
+        var kept = VideoEditing.KeptParts(0, 20_000_000, [Seconds(0.5, 0.8), Seconds(0.7, 1.0), Seconds(1.97, 2.5)]);
+        Require(kept.SequenceEqual([Seconds(0, 0.5), Seconds(1.0, 1.97)]),
+            "Overlapping cuts join, and the parts around them are kept in order");
+        Require(VideoEditing.KeptParts(0, 20_000_000, [Seconds(0.02, 1.0)]).SequenceEqual([Seconds(1.0, 2.0)]),
+            "A sliver left before a cut is dropped instead of flashing for a frame");
+
+        var folder = Path.Combine(root, "VideoCuts");
+        var mp4 = WriteCountingMp4(folder);
+        var edited = VideoEditing.NewPath(mp4, "-edited", ".mp4");
+        VideoEditing.Cut(mp4, edited, [Seconds(0.2, 0.6), Seconds(1.4, 1.8)]);
+        var info = ReadMp4(edited);
+        Require(Math.Abs(info.Duration.TotalSeconds - 0.8) < 0.15 && info.HasAudio,
+            $"Cutting the middle out of an MP4 joins the parts around it, with sound ({info.Duration.TotalSeconds:0.00} s)");
+        using (var reader = Mp4Reader.OpenVideo(edited))
+        {
+            var before = reader.FrameAt(3_000_000)!;
+            var after = reader.FrameAt(5_000_000)!;
+            Require(Math.Abs(Brightness(before) - CountingShade(15)) < 14 && Math.Abs(Brightness(after) - CountingShade(45)) < 14,
+                $"The picture jumps straight from before the cut to after it ({Brightness(before)}, {Brightness(after)})");
+        }
+        using (var sound = Mp4Reader.OpenSound(edited))
+        {
+            var heard = 0L;
+            while (sound.ReadSound() is { } chunk)
+                heard += chunk.Duration;
+            Require(Math.Abs(heard - 8_000_000) < 1_500_000, $"The sound of the cut part is left out too ({heard / 10_000} ms)");
+        }
+
+        var gif = VideoEditing.NewPath(mp4, "", ".gif");
+        VideoEditing.Mp4ToGif(mp4, gif, 10);
+        var gifEdited = VideoEditing.NewPath(gif, "-edited", ".gif");
+        VideoEditing.Cut(gif, gifEdited, [Seconds(0, 0.5), Seconds(1.5, 2.0)]);
+        var frames = GifFrames.Read(gifEdited).ToList();
+        var last = frames.Last(frame => frame.Time <= 7_000_000);
+        Require(Math.Abs(RecordingLibrary.ProbeGif(gifEdited).Duration.TotalSeconds - 1) < 0.08
+                && Math.Abs(Brightness(last) - CountingShade(51)) < 16,
+            $"Cutting the middle out of a GIF keeps both ends ({frames.Count} frames, {Brightness(last)})");
+    }
+
     private static void UpdatesInstallOnlyCheckedFiles(string root)
     {
         static UpdatePackage? Package(string json) => UpdateCheck.NewerPackage(Encoding.UTF8.GetBytes(json), new Version(2, 0, 0));
@@ -360,6 +402,21 @@ internal static partial class Program
             var saved = task.Result;
             Require(saved is not null && window.Result == saved && Math.Abs(ReadMp4(saved).Duration.TotalSeconds - 1) < 0.15,
                 "Saving from the trim window writes a one-second copy of a silent recording");
+
+            window.Seek(TimeSpan.FromSeconds(0.8));
+            window.ToggleCut();
+            Require(window.CutCount == 1 && window.KeptParts.Count == 2 && window.PlayheadTime > TimeSpan.FromSeconds(0.8),
+                "Cut out part removes a stretch from the playhead on and splits what is kept in two");
+            window.Seek(TimeSpan.FromSeconds(0.9));
+            window.ToggleCut();
+            Require(window.CutCount == 0 && window.KeptParts.Count == 1, "Pressing it again inside the cut puts the part back");
+            window.CutOut(TimeSpan.FromSeconds(0.7), TimeSpan.FromSeconds(1.1));
+            var editTask = window.SaveAsync();
+            PumpUntil(editTask);
+            var edited = editTask.Result;
+            Require(edited is not null && edited.EndsWith("-edited.mp4", StringComparison.Ordinal)
+                    && Math.Abs(ReadMp4(edited).Duration.TotalSeconds - 0.6) < 0.15,
+                "Saving with a cut in the middle writes a shorter edited copy");
         }
         finally
         {

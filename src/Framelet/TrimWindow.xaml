@@ -45,7 +45,7 @@
                   MouseLeftButtonDown="Timeline_MouseDown" MouseMove="Timeline_MouseMove" MouseLeftButtonUp="Timeline_MouseUp"
                   LostMouseCapture="Timeline_LostMouseCapture" SizeChanged="Timeline_SizeChanged" KeyDown="Timeline_KeyDown">
                 <Border Height="30" CornerRadius="6" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1"/>
-                <Canvas x:Name="TimelineCanvas" ClipToBounds="False">
+                <Canvas x:Name="TimelineCanvas" ClipToBounds="False" IsHitTestVisible="False">
                     <Border x:Name="SelectedRange" Height="30" Canvas.Top="7" CornerRadius="5" Background="#33D3FA85"
                             BorderBrush="{StaticResource Accent}" BorderThickness="0,2"/>
                     <Border x:Name="StartHandle" Width="12" Height="40" Canvas.Top="2" CornerRadius="4" Background="{StaticResource Accent}"/>
@@ -64,6 +64,13 @@
             <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="{DynamicResource Ui.Cancel}" Click="Cancel_Click" Padding="14,7" Margin="8,0,0,0"/>
             <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Ui.TrimSave}"
                     Click="Save_Click" Padding="14,7" IsDefault="True"/>
+            <Button x:Name="CutButton" DockPanel.Dock="Left" Click="Cut_Click" Padding="12,7" Margin="0,0,14,0"
+                    ToolTip="{DynamicResource Ui.TrimCutTip}">
+                <StackPanel Orientation="Horizontal">
+                    <Path x:Name="CutButtonIcon" Style="{StaticResource Icon}" Data="{StaticResource CutIcon}" Width="14" Height="14" Margin="0,0,7,0"/>
+                    <TextBlock x:Name="CutButtonText" Text="{DynamicResource Ui.TrimCut}" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="StatusText" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap"
                            Text="{DynamicResource Ui.TrimHint}" AutomationProperties.LiveSetting="Polite"/>
