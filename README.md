@@ -7,7 +7,14 @@
 </p>
 
 <p align="center">
-  <strong>Capture an entire page. Copy text straight from the image.</strong>
+  <strong>Screenshots with offline OCR, screen recording, and a video editor that zooms in on your clicks.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SerzLV/Framelet/releases/latest"><img src="https://img.shields.io/github/v/release/SerzLV/Framelet?label=release&color=D3FA85&labelColor=1B2430" alt="Latest release"></a>
+  <a href="https://github.com/SerzLV/Framelet/releases"><img src="https://img.shields.io/github/downloads/SerzLV/Framelet/total?label=downloads&color=75CFFF&labelColor=1B2430" alt="Total downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-75CFFF?labelColor=1B2430" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/SerzLV/Framelet?color=FFCC66&labelColor=1B2430" alt="Apache 2.0 license"></a>
 </p>
 
 <p align="center">
@@ -21,9 +28,17 @@
   · <a href="#keyboard-shortcuts">Shortcuts</a> · <a href="#support">Support</a>
 </p>
 
-Framelet is a portable Windows screenshot tool with editable annotations and offline OCR. The EXE includes the .NET Desktop Runtime.
+Framelet is a portable screenshot and screen recording tool for Windows. Annotations stay editable, text is recognized offline, and recordings can be trimmed, zoomed, redacted, and annotated before you share them. One EXE, no installer; the .NET Desktop Runtime is included.
 
 ## See it in action
+
+### Turn a raw recording into a clear walkthrough
+
+The edit window zooms in on every click automatically and follows the pointer between clicks. Here the signed-in email is covered for the whole video and an arrow points to the next step. Space plays the edit exactly as the saved copy will look.
+
+![Framelet's edit window zooms in on two clicks, covers the email in the header, and shows an arrow pointing to the next step](docs/images/framelet-video-editor.gif)
+
+### Copy and hide text on a screenshot
 
 The demo uses a fictional invoice. Framelet recognizes the invoice number, total, and email, highlights their locations on the image, and covers just the email before sharing.
 
@@ -58,6 +73,10 @@ Press `Ctrl+Shift+4`, select the page area, and start **Auto-scroll**. Framelet 
 
 Press `Ctrl+Shift+8`, select the area, and choose **MP4** or **GIF**. For MP4, click the icons to record your microphone, computer sound, or both. After a 3-2-1 countdown Framelet records until you press **Stop** or the shortcut again. Click **Copy file** to paste the video straight into a chat or an issue.
 
+### Polish a how-to video before sharing it
+
+Open the recording with **Edit** in its card menu. Framelet has already zoomed in on your clicks; drag a zoom's edges on its lane or click the picture to aim it. Press `X` to cut out a pause, `H` to cover a password or a customer's name, and pick the arrow or a numbered marker on the left to point at what matters. Drag drawings and covered areas on the picture and their blocks on the lanes to set where and when they show. Press `Space` to watch the result, then **Save copy**. The original stays untouched.
+
 ### Find an old screenshot by what it says
 
 Type a phrase you remember into history search, such as `Design review`. Framelet searches filenames and recognized text for every word, in any order, and shows the matching part of the text on the card. Put a phrase in quotes to keep its order. Similar Latin and Cyrillic letters and accents do not matter. **Filters** narrow the list by date or by amounts, IBANs, and emails on the screenshot. Open a result to continue editing, or select several to recycle in one action.
@@ -68,7 +87,8 @@ Type a phrase you remember into history search, such as `Design review`. Framele
 | --- | --- |
 | **Screen capture** | Capture a region, the monitor under the pointer, or the active window. A region can span monitors. Click a highlighted window to select it, drag the frame to move it, or drag a corner to resize it. Repeat the last region with one shortcut, use delayed capture, or stitch together a long page with automatic or manual scrolling. |
 | **Screen recording** | Record an area, a window, or a whole screen as MP4 video or as a GIF. MP4 can include your microphone and computer sound, mixed into one track. Pause and resume, watch the file size while you record, or delete the recording before it is saved. The panel and the frame around the area stay out of the video. **Highlight pointer and clicks** adds a soft halo around the pointer and a ring on every click. Press **Draw** on the panel to add arrows, frames, ellipses, pen and marker strokes, and numbered markers over the area while you record. They go into the video, selection handles do not, and `Esc` returns you to the windows underneath. Under **Settings → Recording**, choose the folder (**Videos\Framelet** by default), 30 or 60 frames per second and quality for MP4, and the GIF frame rate. |
-| **Edit and convert** | Choose **Edit** in the card menu to trim the start and end of a recording and cut parts out of the middle: drag the handles on the timeline, press **Cut out part** at the playhead, and save the edited copy next to the original. Recordings zoom in smoothly on your clicks; **Zoom in** adds a zoom anywhere, and **Hide area** covers a password or a chat with a solid fill for part of the video. The tools on the left draw arrows, frames, numbers and text over the video, each shown for as long as you set on its lane. Drawings and hidden areas can be dragged on the picture, Space plays the edit as the copy will look, and Ctrl+Z undoes the last ten changes. **Save as GIF** turns an MP4 into a GIF. Hover over a video card to play a silent preview. |
+| **Video editor** | Choose **Edit** in the card menu. Trim the start and end and cut parts out of the middle, sound included. **Zoom on clicks:** recordings zoom in smoothly on each click and pan between nearby clicks; add a zoom anywhere, aim it, and pick 1.5×, 2×, or 2.5×. **Hide area** covers a password or a chat with a solid fill for part of the video; unlike a blur, it cannot be reversed. **Draw** arrows, frames, ellipses, pen and marker strokes, numbers, and text over the video. Every zoom, cover, and drawing has its own block on a lane under the timeline, so you set when it appears and disappears. Drag them on the picture, play the edit with `Space`, and undo the last ten changes with `Ctrl+Z`. The edited copy is saved next to the original as MP4 or GIF. |
+| **Convert** | **Save as GIF** turns an MP4 into a GIF. Hover over a video card to play a silent preview. |
 | **Capture toolbar** | After a `Print Screen` selection, annotate in place, copy text or a table, hide fields, save, or pin the screenshot over the spot where you took it. Choosing a drawing tool locks the frame. |
 | **Editor** | Add curved arrows, lines, circles, rectangles, text, and numbered markers. Select existing annotations to move them or change their color and thickness. Crop, zoom with the mouse wheel, and pan with the Hand tool. Open PNG, JPEG, BMP, GIF, TIFF, or WebP files, or drop one onto the window. |
 | **Text recognition** | Select and copy words directly from the screenshot. Auto OCR uses English, Latvian, and Russian by default. Choose a language in the editor or install more and customize Auto under **Settings → OCR**. Installed languages work offline. |
@@ -77,10 +97,12 @@ Type a phrase you remember into history search, such as `Design review`. Framele
 | **History** | Screenshots and screen recordings in one list, with **All**, **Screenshots**, and **Videos** tabs. Search by name or recognized text, rename or copy an entry, recycle groups of items, or export screenshot fields to CSV. Reopen saved screenshots with editable annotations and up to ten undo steps. Recordings open in your video player. |
 | **System tray** | Start Framelet with Windows, capture from the tray, and reopen the latest screenshot. Set a shortcut to show or hide Framelet. The app remembers your language, window size, and four most recent annotation colors. Once a day it checks GitHub for a new release and marks the settings button when one is out. **Update now** downloads the new version, checks its SHA-256 checksum, and restarts Framelet. You can turn the check off in **Settings**. After an unexpected error Framelet keeps running and writes the details to an error log. |
 
-The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 2.1.0 release notes](https://github.com/SerzLV/Framelet/releases/tag/v2.1.0)
+The interface is available in English and Russian. OCR language settings are separate. Russian, Latvian, and English are built in, and the catalog offers 123 language models. Install additional models once to use them offline and select which ones Auto uses together. [Framelet 2.2.0 release notes](https://github.com/SerzLV/Framelet/releases/tag/v2.2.0)
 
 <details>
-<summary>Editor, history, and recording screenshots</summary>
+<summary>Editor, history, recording, and video editor screenshots</summary>
+
+![Framelet's edit window with drawing tools on the left, a zoomed picture with an arrow, and lanes for zoom, covered areas, and drawings](docs/images/framelet-video-editor.png)
 
 ![Framelet editor highlighting detected invoice fields on the screenshot](docs/images/framelet-editor.png)
 
@@ -129,6 +151,23 @@ Framelet uses a Windows keyboard hook to handle plain `Print Screen` while the a
 | `C` | Crop. Press `Enter` to apply or `Esc` to cancel |
 | `H` | Switch to the Hand tool to pan around a zoomed screenshot |
 | Mouse wheel | Zoom around the pointer |
+
+</details>
+
+<details>
+<summary>Video editor keys</summary>
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play or pause the edit as the saved copy will look |
+| `←` / `→` | Move the playhead or the grabbed handle by 0.1 s. Hold `Shift` for 1 s |
+| `X` | Cut out the part at the playhead, or put back the cut the playhead is in |
+| `Z` | Zoom in from the playhead, or remove the zoom the playhead is in |
+| `H` | Draw an area on the picture to cover it |
+| `P` / `A` / `R` / `O` / `M` / `N` / `T` | Pen, arrow, rectangle, ellipse, marker, numbered marker, or text over the video |
+| `Delete` | Remove the selected zoom, covered area, or drawing |
+| `Ctrl + Z` / `Ctrl + Y` | Undo or redo one of the last ten changes |
+| `Esc` | Stop drawing or covering, then close the window |
 
 </details>
 
@@ -211,7 +250,7 @@ dotnet run -c Release --project tests/Framelet.Regression
 
 The [WPF app and its resources](src/Framelet) are in `src/Framelet`. Open `Framelet.slnx` to work with the application and its regression tests together.
 
-Framelet is written in C# and WPF. `CaptureService` handles screen capture, `ScrollStitcher` joins scrolling frames, and `OcrService` recognizes text. `ScreenRecorder` records the screen with Windows Media Foundation and WASAPI, and `GifWriter` encodes GIFs. `HistoryStore` saves screenshots, preferences, and edit history.
+Framelet is written in C# and WPF. `CaptureService` handles screen capture, `ScrollStitcher` joins scrolling frames, and `OcrService` recognizes text. `ScreenRecorder` records the screen with Windows Media Foundation and WASAPI, and `GifWriter` encodes GIFs. `VideoEditing` re-encodes edited recordings, with `VideoEffects` applying zooms, covered areas, and drawings to each frame. `HistoryStore` saves screenshots, preferences, and edit history.
 
 OCR uses [Tesseract](https://github.com/charlesw/tesseract) and [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0) models under the [Apache 2.0 license](src/Framelet/Assets/Ocr/LICENSE). Framelet parses phone numbers with [libphonenumber-csharp](https://www.nuget.org/packages/libphonenumber-csharp/9.0.43) using the Windows region setting. [ZXing.Net](https://github.com/micjahn/ZXing.Net) reads QR codes.
 
